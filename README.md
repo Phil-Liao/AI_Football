@@ -94,14 +94,32 @@ Windows PowerShell:
 Copy-Item Code/.env.example Code/.env
 ```
 
-Open `Code/.env` and replace both placeholders:
+Open `Code/.env` and configure the API credentials:
 
 ```dotenv
 GOOGLE_API_KEY=your_google_ai_api_key
 FOOTBALLDATAIO_KEY=your_footballdata_io_api_key
+GOOGLE_SERVICE_ACCOUNT_JSON=/path/to/service-account.json
 ```
 
-Keep `Code/.env` private. It is ignored by Git.
+`GOOGLE_SERVICE_ACCOUNT_JSON` can be the path to the service-account JSON
+file, or the complete JSON object itself. Keep `Code/.env` and the service
+account key private; `.env` is ignored by Git.
+
+When `GOOGLE_SERVICE_ACCOUNT_JSON` is configured, the app reads and writes
+`data.csv`, `predictions.csv`, and `scores.csv` in the existing Google
+spreadsheet named `touchline`. Each CSV uses a worksheet tab named after its
+file (`data`, `predictions`, or `scores`). On first access, an empty worksheet
+is seeded from its local CSV.
+
+CSV and worksheet edits sync when the app next reads or writes that CSV. If
+both copies changed since their last sync, the most recently modified copy
+wins. This is not continuous background sync. Worksheet reads are cached for
+10 seconds to reduce API requests; edits made directly in Sheets can take up to
+10 seconds to appear in the app. Share the spreadsheet with the service
+account's `client_email` as an editor, and enable both the Google Sheets API and
+Google Drive API in the service account's Google Cloud project. Without
+`GOOGLE_SERVICE_ACCOUNT_JSON`, the app uses local CSV files only.
 
 ### 6. Start the dashboard
 

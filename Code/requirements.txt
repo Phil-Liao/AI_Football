@@ -5,3 +5,4 @@ streamlit
 pandas
 altair
 APScheduler>=3.10,<4
+gspread>=6,<7

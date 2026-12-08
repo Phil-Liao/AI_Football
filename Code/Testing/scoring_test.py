@@ -82,6 +82,7 @@ class PredictionScoringTests(unittest.TestCase):
             self.assertEqual(len(first), 2)
             self.assertEqual(len(second), 2)
             self.assertEqual(set(first["points"]), {0, 1})
+            self.assertEqual(first["scored_at"].tolist(), second["scored_at"].tolist())
 
             leaderboard = scorer.leaderboard()
             self.assertEqual(len(leaderboard), 1)

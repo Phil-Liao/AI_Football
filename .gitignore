@@ -221,3 +221,4 @@ __marimo__/
 
 # MacOS System
 **/.DS_Store
+.*.csv.sync.json

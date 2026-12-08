@@ -4,12 +4,15 @@ import html
 from pathlib import Path
 
 import altair as alt
+import dotenv
 import pandas as pd
 import requests
 import streamlit as st
 
 from main import MainApplication
 
+
+dotenv.load_dotenv(Path(__file__).with_name(".env"))
 
 st.set_page_config(
     page_title="AI Football | Premier League",
