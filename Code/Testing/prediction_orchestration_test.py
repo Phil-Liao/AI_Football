@@ -13,6 +13,7 @@ import gemini_flash_lite_prediction
 import nemotron_prediction
 import openrouter_prediction
 import prediction
+from main import MainApplication
 from storage import FixtureStorage, PredictionStorage
 
 
@@ -66,6 +67,64 @@ class PredictionOrchestrationTests(unittest.TestCase):
 
         self.assertEqual([model.name for model in discovered], ["Alpha", "Beta"])
         self.assertIs(selected, fake_models["beta_prediction"])
+
+    def test_refresh_updates_older_unscored_matchdays(self) -> None:
+        today = date.today()
+        unscored_date = today - pd.Timedelta(days=3)
+        already_scored_date = today - pd.Timedelta(days=4)
+
+        class FakeFootballClient:
+            def __init__(self) -> None:
+                self.requested_dates: list[date] = []
+
+            def get_yesterday_and_tomorrow_matches(self) -> dict[date, list[dict[str, object]]]:
+                return {}
+
+            def get_matches(self, match_date: date) -> list[dict[str, object]]:
+                self.requested_dates.append(match_date)
+                return [
+                    {
+                        "match_id": "unscored",
+                        "match_date": unscored_date.isoformat(),
+                        "home_team": "Home",
+                        "away_team": "Away",
+                        "score": {"home": 2, "away": 1},
+                        "status": "complete",
+                    }
+                ]
+
+        with tempfile.TemporaryDirectory() as directory:
+            fixture_storage = FixtureStorage(Path(directory) / "data.csv")
+            fixture_storage.save_matchday(
+                [
+                    {
+                        "match_id": "unscored",
+                        "match_date": unscored_date.isoformat(),
+                        "home_team": "Home",
+                        "away_team": "Away",
+                        "status": "scheduled",
+                    },
+                    {
+                        "match_id": "scored",
+                        "match_date": already_scored_date.isoformat(),
+                        "home_team": "Other Home",
+                        "away_team": "Other Away",
+                        "score": {"home": 1, "away": 0},
+                        "status": "complete",
+                    },
+                ]
+            )
+            client = FakeFootballClient()
+            application = MainApplication(Path(directory), client)
+
+            matches, count = application.refresh_fixtures()
+
+            refreshed = fixture_storage.load_matchday().set_index("match_id")
+            self.assertEqual(client.requested_dates, [unscored_date])
+            self.assertEqual(count, 1)
+            self.assertEqual(len(matches), 1)
+            self.assertEqual(refreshed.loc["unscored", "home_score"], 2)
+            self.assertEqual(refreshed.loc["unscored", "away_score"], 1)
 
     def test_predicts_only_fixtures_missing_for_each_registered_model(self) -> None:
         fixtures = pd.DataFrame(
