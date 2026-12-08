@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 from pathlib import Path
 from typing import Any
 
@@ -46,13 +47,40 @@ class MainApplication:
         )
 
     def refresh_fixtures(self) -> tuple[list[dict[str, Any]], int]:
-        """Fetch yesterday/tomorrow fixtures and merge them into storage."""
+        """Refresh yesterday/tomorrow and any older fixtures without final scores."""
         matches_by_date = self.football_client.get_yesterday_and_tomorrow_matches()
         refreshed_matches = [
             match
             for matches in matches_by_date.values()
             for match in matches
         ]
+
+        fixtures = self.fixture_storage.load_matchday()
+        if not fixtures.empty:
+            match_dates = pd.to_datetime(fixtures["match_date"], errors="coerce").dt.date
+            scores_missing = (
+                fixtures["home_score"].fillna("").astype(str).str.strip().eq("")
+                | fixtures["away_score"].fillna("").astype(str).str.strip().eq("")
+            )
+            is_complete = fixtures["status"].fillna("").astype(str).str.lower().isin(
+                {"complete", "completed", "finished", "ft"}
+            )
+            dates_to_refresh = sorted(
+                {
+                    match_date
+                    for match_date, needs_score, has_completed_status in zip(
+                        match_dates,
+                        scores_missing,
+                        is_complete,
+                    )
+                    if match_date is not None
+                    and match_date < dt.date.today() - dt.timedelta(days=1)
+                    and (needs_score or not has_completed_status)
+                }
+            )
+            for match_date in dates_to_refresh:
+                refreshed_matches.extend(self.football_client.get_matches(match_date))
+
         self.fixture_storage.merge_matchday(refreshed_matches)
         return refreshed_matches, len(refreshed_matches)
 
