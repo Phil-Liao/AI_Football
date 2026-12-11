@@ -9,18 +9,7 @@ match_id,match_date,home_team,away_team,model,prediction,prompt_version,status,c
 740533380,2026-11-22 14:00:00,Hull City,Brighton &amp; Hove Albion,gemma-4-26b-a4b-it,Draw,2,stored,2026-11-24T19:54:52.628794+00:00
 740745827,2026-11-22 16:30:00,Liverpool,Manchester United,gemma-4-26b-a4b-it,Liverpool win,2,stored,2026-11-24T19:55:34.806813+00:00
 1005426588,2026-11-23 20:00:00,Brentford,Everton,gemma-4-26b-a4b-it,Brentford win,2,stored,2026-11-24T19:56:26.129290+00:00
-1004778873,2026-11-21 12:30:00,Manchester City,Fulham,gemini-3.1-flash-lite,Manchester City win,2,stored,2026-11-25T21:56:20.730826+00:00
-740533379,2026-11-21 15:00:00,Aston Villa,Sunderland,gemini-3.1-flash-lite,Aston Villa win,2,stored,2026-11-25T21:56:22.663866+00:00
-740745801,2026-11-21 15:00:00,Chelsea,Leeds United,gemini-3.1-flash-lite,Chelsea win,2,stored,2026-11-25T21:56:24.697272+00:00
-1001968432,2026-11-21 15:00:00,Coventry City,Crystal Palace,gemini-3.1-flash-lite,Draw,2,stored,2026-11-25T21:56:26.707392+00:00
-1005426555,2026-11-21 15:00:00,AFC Bournemouth,Nottingham Forest,gemini-3.1-flash-lite,Draw,2,stored,2026-11-25T21:56:28.696086+00:00
-1009534482,2026-11-21 15:00:00,Tottenham Hotspur,Ipswich Town,gemini-3.1-flash-lite,Tottenham Hotspur win,2,stored,2026-11-25T21:56:30.717286+00:00
-1005642731,2026-11-21 17:30:00,Newcastle United,Arsenal,gemini-3.1-flash-lite,Draw,2,stored,2026-11-25T21:56:32.735664+00:00
-740533380,2026-11-22 14:00:00,Hull City,Brighton &amp; Hove Albion,gemini-3.1-flash-lite,Brighton & Hove Albion win,2,stored,2026-11-25T21:56:34.819116+00:00
-740745827,2026-11-22 16:30:00,Liverpool,Manchester United,gemini-3.1-flash-lite,Liverpool win,2,stored,2026-11-25T21:56:36.893698+00:00
-1005426588,2026-11-23 20:00:00,Brentford,Everton,gemini-3.1-flash-lite,Draw,2,stored,2026-11-25T21:56:38.734842+00:00
 990310628,2026-11-27 20:00:00,Nottingham Forest,Chelsea,gemma-4-26b-a4b-it,Draw,2,stored,2026-11-26T14:02:32.036131+00:00
-990310628,2026-11-27 20:00:00,Nottingham Forest,Chelsea,gemini-3.1-flash-lite,Draw,2,stored,2026-11-26T14:11:50.044049+00:00
 990310628,2026-11-27 20:00:00,Nottingham Forest,Chelsea,baidu/ernie-5.5-flash-preview:free,Nottingham Forest win,2,stored,2026-11-26T17:49:19.056006+00:00
 1004778873,2026-11-21 12:30:00,Manchester City,Fulham,baidu/ernie-5.5-flash-preview:free,Manchester City win,2,stored,2026-11-26T17:49:23.496124+00:00
 740533379,2026-11-21 15:00:00,Aston Villa,Sunderland,baidu/ernie-5.5-flash-preview:free,Draw,2,stored,2026-11-26T17:49:24.911550+00:00
@@ -32,16 +21,9 @@ match_id,match_date,home_team,away_team,model,prediction,prompt_version,status,c
 740533380,2026-11-22 14:00:00,Hull City,Brighton &amp; Hove Albion,baidu/ernie-5.5-flash-preview:free,Brighton & Hove Albion win,2,stored,2026-11-26T17:49:35.901639+00:00
 740745827,2026-11-22 16:30:00,Liverpool,Manchester United,baidu/ernie-5.5-flash-preview:free,Liverpool win,2,stored,2026-11-26T17:49:38.277653+00:00
 1005426588,2026-11-23 20:00:00,Brentford,Everton,baidu/ernie-5.5-flash-preview:free,Everton win,2,stored,2026-11-26T17:49:40.055547+00:00
-740745799,2026-11-28 15:00:00,Manchester United,Brentford,gemini-3.1-flash-lite,Brentford win,2,stored,2026-11-27T15:36:47.439996+00:00
-994840701,2026-11-28 15:00:00,Leeds United,Coventry City,gemini-3.1-flash-lite,Leeds United win,2,stored,2026-11-27T15:36:51.855386+00:00
-992036602,2026-11-28 17:30:00,Ipswich Town,Aston Villa,gemini-3.1-flash-lite,Aston Villa win,2,stored,2026-11-27T15:36:55.215396+00:00
 740745799,2026-11-28 15:00:00,Manchester United,Brentford,gemma-4-26b-a4b-it,Manchester United win,2,stored,2026-11-27T15:38:21.386485+00:00
 994840701,2026-11-28 15:00:00,Leeds United,Coventry City,gemma-4-26b-a4b-it,Leeds United win,2,stored,2026-11-27T15:39:33.403920+00:00
 992036602,2026-11-28 17:30:00,Ipswich Town,Aston Villa,gemma-4-26b-a4b-it,Aston Villa win,2,stored,2026-11-27T15:40:41.745191+00:00
-740745773,2026-12-12 15:00:00,Liverpool,Leeds United,gemini-3.1-flash-lite,Liverpool win,2,stored,2026-12-11T01:21:09.594717+00:00
-992036526,2026-12-12 15:00:00,Fulham,Brentford,gemini-3.1-flash-lite,Brentford win,2,stored,2026-12-11T01:21:29.542831+00:00
-998509979,2026-12-12 15:00:00,Ipswich Town,Newcastle United,gemini-3.1-flash-lite,Newcastle United win,2,stored,2026-12-11T01:21:33.842064+00:00
-1043078138,2026-12-12 17:30:00,Manchester City,Chelsea,gemini-3.1-flash-lite,Manchester City win,2,stored,2026-12-11T01:21:40.485914+00:00
 740745773,2026-12-12 15:00:00,Liverpool,Leeds United,gemma-4-26b-a4b-it,Liverpool win,2,stored,2026-12-11T01:21:54.387901+00:00
 992036526,2026-12-12 15:00:00,Fulham,Brentford,gemma-4-26b-a4b-it,Brentford win,2,stored,2026-12-11T01:22:02.964723+00:00
 998509979,2026-12-12 15:00:00,Ipswich Town,Newcastle United,gemma-4-26b-a4b-it,Draw,2,stored,2026-12-11T01:22:56.536259+00:00
@@ -50,3 +32,25 @@ match_id,match_date,home_team,away_team,model,prediction,prompt_version,status,c
 992036526,2026-12-12 15:00:00,Fulham,Brentford,nvidia/nemotron-3.5-lightning:free,Brentford win,2,stored,2026-12-11T01:25:39.163028+00:00
 998509979,2026-12-12 15:00:00,Ipswich Town,Newcastle United,nvidia/nemotron-3.5-lightning:free,Draw,2,stored,2026-12-11T01:26:33.171445+00:00
 1043078138,2026-12-12 17:30:00,Manchester City,Chelsea,nvidia/nemotron-3.5-lightning:free,Chelsea win,2,stored,2026-12-11T01:30:31.377194+00:00
+1004778873,2026-11-21 12:30:00,Manchester City,Fulham,gemini-3.1-flash-lite,Manchester City win,2,stored,2026-12-11T18:13:30.787182+00:00
+740533379,2026-11-21 15:00:00,Aston Villa,Sunderland,gemini-3.1-flash-lite,Aston Villa win,2,stored,2026-12-11T18:13:32.688682+00:00
+740745801,2026-11-21 15:00:00,Chelsea,Leeds United,gemini-3.1-flash-lite,Chelsea win,2,stored,2026-12-11T18:13:34.792664+00:00
+1001968432,2026-11-21 15:00:00,Coventry City,Crystal Palace,gemini-3.1-flash-lite,Draw,2,stored,2026-12-11T18:13:36.705412+00:00
+1005426555,2026-11-21 15:00:00,AFC Bournemouth,Nottingham Forest,gemini-3.1-flash-lite,Draw,2,stored,2026-12-11T18:13:38.438129+00:00
+1009534482,2026-11-21 15:00:00,Tottenham Hotspur,Ipswich Town,gemini-3.1-flash-lite,Tottenham Hotspur win,2,stored,2026-12-11T18:13:40.578367+00:00
+1005642731,2026-11-21 17:30:00,Newcastle United,Arsenal,gemini-3.1-flash-lite,Draw,2,stored,2026-12-11T18:13:42.787800+00:00
+740533380,2026-11-22 14:00:00,Hull City,Brighton &amp; Hove Albion,gemini-3.1-flash-lite,Brighton & Hove Albion win,2,stored,2026-12-11T18:13:44.723456+00:00
+740745827,2026-11-22 16:30:00,Liverpool,Manchester United,gemini-3.1-flash-lite,Draw,2,stored,2026-12-11T18:13:46.682770+00:00
+1005426588,2026-11-23 20:00:00,Brentford,Everton,gemini-3.1-flash-lite,Brentford win,2,stored,2026-12-11T18:13:48.697067+00:00
+990310628,2026-11-27 20:00:00,Nottingham Forest,Chelsea,gemini-3.1-flash-lite,Draw,2,stored,2026-12-11T18:13:50.704844+00:00
+740745799,2026-11-28 15:00:00,Manchester United,Brentford,gemini-3.1-flash-lite,Brentford win,2,stored,2026-12-11T18:13:52.569736+00:00
+994840701,2026-11-28 15:00:00,Leeds United,Coventry City,gemini-3.1-flash-lite,Leeds United win,2,stored,2026-12-11T18:13:56.774014+00:00
+992036602,2026-11-28 17:30:00,Ipswich Town,Aston Villa,gemini-3.1-flash-lite,Aston Villa win,2,stored,2026-12-11T18:13:58.822834+00:00
+740745773,2026-12-12 15:00:00,Liverpool,Leeds United,gemini-3.1-flash-lite,Liverpool win,2,stored,2026-12-11T18:14:00.886067+00:00
+992036526,2026-12-12 15:00:00,Fulham,Brentford,gemini-3.1-flash-lite,Brentford win,2,stored,2026-12-11T18:14:04.787570+00:00
+998509979,2026-12-12 15:00:00,Ipswich Town,Newcastle United,gemini-3.1-flash-lite,Newcastle United win,2,stored,2026-12-11T18:14:06.708809+00:00
+1043078138,2026-12-12 17:30:00,Manchester City,Chelsea,gemini-3.1-flash-lite,Manchester City win,2,stored,2026-12-11T18:14:08.844210+00:00
+740745773,2026-12-12 15:00:00,Liverpool,Leeds United,openrouter-free,Liverpool win,2,stored,2026-12-11T18:13:35.512807+00:00
+992036526,2026-12-12 15:00:00,Fulham,Brentford,openrouter-free,Brentford win,2,stored,2026-12-11T18:13:47.800706+00:00
+998509979,2026-12-12 15:00:00,Ipswich Town,Newcastle United,openrouter-free,Draw,2,stored,2026-12-11T18:14:00.181970+00:00
+1043078138,2026-12-12 17:30:00,Manchester City,Chelsea,openrouter-free,Manchester City win,2,stored,2026-12-11T18:14:15.796815+00:00
