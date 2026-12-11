@@ -6,7 +6,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pandas as pd
-from gspread.exceptions import WorksheetNotFound
 
 import storage
 from storage import PredictionStorage
@@ -57,16 +56,22 @@ class FakeSpreadsheet:
         *,
         modified_time: datetime | None = None,
     ) -> None:
-        self.worksheets = worksheets or {}
+        self._worksheets = worksheets or {}
         self.modified_time = modified_time or datetime.now(timezone.utc)
         self.id = str(id(self))
-        for worksheet in self.worksheets.values():
+        self.metadata_fetch_count = 0
+        self.batch_update_calls: list[dict[str, object]] = []
+        self.batch_update_error: Exception | None = None
+        for worksheet_id, worksheet in enumerate(
+            self._worksheets.values(),
+            start=1,
+        ):
             worksheet.spreadsheet_id = self.id
+            worksheet.id = worksheet_id
 
-    def worksheet(self, title: str) -> FakeWorksheet:
-        if title not in self.worksheets:
-            raise WorksheetNotFound(title)
-        return self.worksheets[title]
+    def worksheets(self) -> list[FakeWorksheet]:
+        self.metadata_fetch_count += 1
+        return list(self._worksheets.values())
 
     def get_lastUpdateTime(self) -> str:
         return self.modified_time.isoformat()
@@ -76,8 +81,52 @@ class FakeSpreadsheet:
             raise AssertionError("Worksheet dimensions must be positive")
         worksheet = FakeWorksheet(title=title)
         worksheet.spreadsheet_id = self.id
-        self.worksheets[title] = worksheet
+        worksheet.id = max(
+            (existing.id for existing in self._worksheets.values()),
+            default=0,
+        ) + 1
+        self._worksheets[title] = worksheet
         return worksheet
+
+    def batch_update(self, body: dict[str, object]) -> None:
+        if self.batch_update_error is not None:
+            raise self.batch_update_error
+        self.batch_update_calls.append(body)
+        requests = body["requests"]
+        for request in requests:
+            if "updateSheetProperties" in request:
+                properties = request["updateSheetProperties"]["properties"]
+                worksheet = self._worksheet_by_id(properties["sheetId"])
+                worksheet.row_count = properties["gridProperties"]["rowCount"]
+                worksheet.col_count = properties["gridProperties"]["columnCount"]
+            elif "updateCells" in request:
+                update = request["updateCells"]
+                worksheet = self._worksheet_by_id(
+                    update["range"]["sheetId"]
+                )
+                if "rows" not in update:
+                    worksheet.values = []
+                else:
+                    worksheet.values = [
+                        [
+                            self._entered_value(cell.get("userEnteredValue"))
+                            for cell in row["values"]
+                        ]
+                        for row in update["rows"]
+                    ]
+
+    def _worksheet_by_id(self, worksheet_id: int) -> FakeWorksheet:
+        return next(
+            worksheet
+            for worksheet in self._worksheets.values()
+            if worksheet.id == worksheet_id
+        )
+
+    @staticmethod
+    def _entered_value(value: dict[str, object] | None) -> object:
+        if value is None:
+            return ""
+        return next(iter(value.values()))
 
 
 class FakeGoogleClient:
@@ -91,6 +140,17 @@ class FakeGoogleClient:
 
 
 class GoogleSheetsStorageTests(unittest.TestCase):
+    def setUp(self) -> None:
+        patches = [
+            patch.dict(storage._GOOGLE_WORKSHEETS, {}, clear=True),
+            patch.dict(storage._PENDING_GOOGLE_SHEET_WRITES, {}, clear=True),
+            patch.object(storage, "_GOOGLE_SHEET_FLUSH_TIMER", None),
+            patch.object(storage, "_schedule_google_sheet_flush_locked"),
+        ]
+        for patcher in patches:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
     def _google_client_patches(self, spreadsheet: FakeSpreadsheet):
         client = FakeGoogleClient(spreadsheet)
         return (
@@ -124,13 +184,89 @@ class GoogleSheetsStorageTests(unittest.TestCase):
             )
 
             frame = storage.CsvStorage(path)._read_csv(["id", "value"])
+            storage._flush_pending_google_sheet_writes()
 
             self.assertEqual(frame.to_dict("records"), [{"id": 1, "value": "local"}])
             self.assertEqual(client.opened_title, "touchline")
             self.assertEqual(
-                spreadsheet.worksheets["events"].values,
+                spreadsheet._worksheets["events"].values,
                 [["id", "value"], [1, "local"]],
             )
+
+    def test_buffered_writes_coalesce_and_use_one_batch_request(self) -> None:
+        spreadsheet = FakeSpreadsheet()
+        env_patch, cache_patch, auth_patch, _client = self._google_client_patches(
+            spreadsheet
+        )
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            env_patch,
+            cache_patch,
+            auth_patch,
+        ):
+            csv_storage = storage.CsvStorage(Path(directory) / "events.csv")
+            score_storage = storage.CsvStorage(Path(directory) / "scores.csv")
+            first = pd.DataFrame([{"id": 1, "value": "first"}])
+            latest = pd.DataFrame([{"id": 2, "value": "latest"}])
+            scores = pd.DataFrame([{"id": 3, "value": "score"}])
+
+            csv_storage._atomic_write(first)
+            csv_storage._atomic_write(latest)
+            score_storage._atomic_write(scores)
+
+            self.assertEqual(
+                pd.read_csv(csv_storage.path).to_dict("records"),
+                [{"id": 2, "value": "latest"}],
+            )
+            self.assertEqual(spreadsheet.batch_update_calls, [])
+            self.assertIsNone(csv_storage._read_sync_hash())
+
+            storage._flush_pending_google_sheet_writes()
+
+            self.assertEqual(len(spreadsheet.batch_update_calls), 1)
+            self.assertEqual(
+                spreadsheet._worksheets["events"].values,
+                [["id", "value"], [2, "latest"]],
+            )
+            self.assertEqual(
+                spreadsheet._worksheets["scores"].values,
+                [["id", "value"], [3, "score"]],
+            )
+            self.assertEqual(
+                csv_storage._read_sync_hash(),
+                csv_storage._data_hash(latest, ["id", "value"]),
+            )
+
+    def test_batch_failure_keeps_write_queued_for_retry(self) -> None:
+        spreadsheet = FakeSpreadsheet()
+        env_patch, cache_patch, auth_patch, _client = self._google_client_patches(
+            spreadsheet
+        )
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            env_patch,
+            cache_patch,
+            auth_patch,
+        ):
+            csv_storage = storage.CsvStorage(Path(directory) / "events.csv")
+            frame = pd.DataFrame([{"id": 1, "value": "local"}])
+            csv_storage._atomic_write(frame)
+            spreadsheet.batch_update_error = RuntimeError("temporary API failure")
+
+            with self.assertRaisesRegex(RuntimeError, "temporary API failure"):
+                storage._flush_pending_google_sheet_writes()
+
+            self.assertEqual(len(storage._PENDING_GOOGLE_SHEET_WRITES), 1)
+            self.assertIsNone(csv_storage._read_sync_hash())
+
+            spreadsheet.batch_update_error = None
+            storage._flush_pending_google_sheet_writes()
+
+            self.assertEqual(spreadsheet.worksheets()[0].values, [
+                ["id", "value"],
+                [1, "local"],
+            ])
+            self.assertEqual(storage._PENDING_GOOGLE_SHEET_WRITES, {})
 
     def test_existing_sheet_is_read_and_writes_update_it_and_local_csv(self) -> None:
         worksheet = FakeWorksheet([["id", "value"], ["2", "from sheet"]])
@@ -163,6 +299,7 @@ class GoogleSheetsStorageTests(unittest.TestCase):
             csv_storage._atomic_write(
                 pd.DataFrame([{"id": "3", "value": "updated"}])
             )
+            storage._flush_pending_google_sheet_writes()
 
             self.assertEqual(client.opened_title, "touchline")
             self.assertEqual(loaded.to_dict("records"), [{"id": "2", "value": "from sheet"}])
@@ -200,6 +337,7 @@ class GoogleSheetsStorageTests(unittest.TestCase):
             )
             from_csv = csv_storage._read_csv(["id", "value"])
             self.assertEqual(from_csv.loc[0, "value"], "from csv")
+            storage._flush_pending_google_sheet_writes()
             self.assertEqual(worksheet.values[1], [2, "from csv"])
 
             worksheet.values = [["id", "value"], ["3", "from sheet"]]
@@ -214,6 +352,7 @@ class GoogleSheetsStorageTests(unittest.TestCase):
 
             path.write_text("id,value\n", encoding="utf-8")
             empty_from_csv = csv_storage._read_csv(["id", "value"])
+            storage._flush_pending_google_sheet_writes()
             self.assertTrue(empty_from_csv.empty)
             self.assertEqual(worksheet.values, [["id", "value"]])
 
@@ -258,6 +397,7 @@ class GoogleSheetsStorageTests(unittest.TestCase):
             )
 
             latest = csv_storage._read_csv(["id", "value"])
+            storage._flush_pending_google_sheet_writes()
 
             self.assertEqual(latest.loc[0, "value"], "newest csv edit")
             self.assertEqual(worksheet.values[1], [4, "newest csv edit"])
@@ -276,7 +416,13 @@ class GoogleSheetsStorageTests(unittest.TestCase):
 
     def test_repeated_sheet_reads_are_cached_until_a_write(self) -> None:
         worksheet = FakeWorksheet([["id", "value"], ["1", "remote"]])
-        spreadsheet = FakeSpreadsheet({"events": worksheet})
+        other_worksheet = FakeWorksheet(
+            [["id", "value"], ["2", "other"]],
+            title="other",
+        )
+        spreadsheet = FakeSpreadsheet(
+            {"events": worksheet, "other": other_worksheet}
+        )
         env_patch, cache_patch, auth_patch, client = self._google_client_patches(
             spreadsheet
         )
@@ -290,9 +436,14 @@ class GoogleSheetsStorageTests(unittest.TestCase):
             csv_storage = storage.CsvStorage(path)
             csv_storage._read_csv(["id", "value"])
             csv_storage._read_csv(["id", "value"])
+            storage.CsvStorage(Path(directory) / "other.csv")._read_csv(
+                ["id", "value"]
+            )
 
             self.assertEqual(client.opened_title, "touchline")
             self.assertEqual(worksheet.read_count, 1)
+            self.assertEqual(other_worksheet.read_count, 1)
+            self.assertEqual(spreadsheet.metadata_fetch_count, 1)
 
             csv_storage._atomic_write(
                 pd.DataFrame([{"id": 2, "value": "updated"}])

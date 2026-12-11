@@ -112,14 +112,17 @@ spreadsheet named `touchline`. Each CSV uses a worksheet tab named after its
 file (`data`, `predictions`, or `scores`). On first access, an empty worksheet
 is seeded from its local CSV.
 
-CSV and worksheet edits sync when the app next reads or writes that CSV. If
-both copies changed since their last sync, the most recently modified copy
-wins. This is not continuous background sync. Worksheet reads are cached for
-10 seconds to reduce API requests; edits made directly in Sheets can take up to
-10 seconds to appear in the app. Share the spreadsheet with the service
-account's `client_email` as an editor, and enable both the Google Sheets API and
-Google Drive API in the service account's Google Cloud project. Without
-`GOOGLE_SERVICE_ACCOUNT_JSON`, the app uses local CSV files only.
+Local CSV writes are immediate. Google Sheets writes are buffered for up to
+five seconds, coalesced by worksheet, and sent in a single batch request;
+pending writes are flushed before the app reads from Sheets. If both copies
+changed since their last sync, the most recently modified copy wins. This is
+not continuous bidirectional sync. Worksheet metadata is cached for the life
+of the app process, and worksheet reads are cached for 10 seconds; edits made
+directly in Sheets can take up to 10 seconds to appear in the app. A graceful
+app shutdown also flushes pending writes. Share the spreadsheet with the
+service account's `client_email` as an editor, and enable both the Google
+Sheets API and Google Drive API in the service account's Google Cloud project.
+Without `GOOGLE_SERVICE_ACCOUNT_JSON`, the app uses local CSV files only.
 
 ### 6. Start the dashboard
 

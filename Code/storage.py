@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import atexit
 import hashlib
 import json
+import logging
 import os
 import tempfile
 import threading
@@ -15,18 +17,111 @@ from typing import Any, Generator
 
 import gspread
 import pandas as pd
-from gspread.exceptions import SpreadsheetNotFound, WorksheetNotFound
+from gspread.exceptions import SpreadsheetNotFound
 
 
 _THREAD_LOCKS: dict[str, threading.RLock] = {}
 _THREAD_LOCKS_GUARD = threading.Lock()
 _GOOGLE_SPREADSHEET: gspread.Spreadsheet | None = None
 _GOOGLE_SPREADSHEET_LOCK = threading.Lock()
+_GOOGLE_WORKSHEETS: dict[tuple[str, str], gspread.Worksheet] = {}
+_GOOGLE_WORKSHEETS_LOCK = threading.Lock()
 _SHEET_VALUES_CACHE_TTL_SECONDS = 10.0
 _SHEET_VALUES_CACHE: dict[
     tuple[str, int], tuple[float, list[list[str]]]
 ] = {}
 _SHEET_VALUES_CACHE_LOCK = threading.Lock()
+_SHEET_WRITE_BUFFER_SECONDS = 5.0
+_PENDING_GOOGLE_SHEET_WRITES: dict[
+    tuple[str, int],
+    tuple[
+        gspread.Spreadsheet,
+        gspread.Worksheet,
+        pd.DataFrame,
+        CsvStorage,
+        list[str],
+    ],
+] = {}
+_PENDING_GOOGLE_SHEET_WRITES_LOCK = threading.Lock()
+_GOOGLE_SHEET_FLUSH_TIMER: threading.Timer | None = None
+_LOGGER = logging.getLogger(__name__)
+
+
+def _schedule_google_sheet_flush_locked() -> None:
+    global _GOOGLE_SHEET_FLUSH_TIMER
+
+    if _GOOGLE_SHEET_FLUSH_TIMER is None:
+        _GOOGLE_SHEET_FLUSH_TIMER = threading.Timer(
+            _SHEET_WRITE_BUFFER_SECONDS,
+            _flush_pending_google_sheet_writes_from_timer,
+        )
+        _GOOGLE_SHEET_FLUSH_TIMER.daemon = True
+        _GOOGLE_SHEET_FLUSH_TIMER.start()
+
+
+def _flush_pending_google_sheet_writes() -> None:
+    global _GOOGLE_SHEET_FLUSH_TIMER
+
+    with _PENDING_GOOGLE_SHEET_WRITES_LOCK:
+        timer = _GOOGLE_SHEET_FLUSH_TIMER
+        _GOOGLE_SHEET_FLUSH_TIMER = None
+        if timer is not None:
+            timer.cancel()
+        pending = _PENDING_GOOGLE_SHEET_WRITES.copy()
+        _PENDING_GOOGLE_SHEET_WRITES.clear()
+
+    if not pending:
+        return
+
+    grouped_requests: dict[str, tuple[gspread.Spreadsheet, list[dict[str, Any]]]] = {}
+    for _key, (spreadsheet, worksheet, frame, _storage, _columns) in pending.items():
+        group = grouped_requests.setdefault(
+            spreadsheet.id,
+            (spreadsheet, []),
+        )
+        group[1].extend(_google_sheet_update_requests(worksheet, frame))
+
+    try:
+        for spreadsheet, requests in grouped_requests.values():
+            spreadsheet.batch_update({"requests": requests})
+        for _key, (_spreadsheet, _worksheet, frame, csv_storage, columns) in pending.items():
+            csv_storage._write_sync_hash(frame, columns)
+    except Exception:
+        with _PENDING_GOOGLE_SHEET_WRITES_LOCK:
+            for key, write in pending.items():
+                _PENDING_GOOGLE_SHEET_WRITES.setdefault(key, write)
+            _schedule_google_sheet_flush_locked()
+        raise
+
+
+def _flush_pending_google_sheet_writes_from_timer() -> None:
+    try:
+        _flush_pending_google_sheet_writes()
+    except Exception:
+        _LOGGER.exception("Could not flush buffered Google Sheets writes")
+
+
+atexit.register(_flush_pending_google_sheet_writes_from_timer)
+
+
+def _queue_google_sheet_write(
+    spreadsheet: gspread.Spreadsheet,
+    worksheet: gspread.Worksheet,
+    frame: pd.DataFrame,
+    csv_storage: CsvStorage,
+    columns: list[str],
+) -> None:
+    key = (worksheet.spreadsheet_id, worksheet.id)
+    with _PENDING_GOOGLE_SHEET_WRITES_LOCK:
+        _PENDING_GOOGLE_SHEET_WRITES[key] = (
+            spreadsheet,
+            worksheet,
+            frame.copy(deep=True),
+            csv_storage,
+            columns.copy(),
+        )
+        _schedule_google_sheet_flush_locked()
+    _invalidate_google_sheet_cache(worksheet)
 
 
 def _google_sheet_values(
@@ -126,12 +221,15 @@ class CsvStorage:
             if spreadsheet is not None
             else None
         )
-        if worksheet is not None:
-            self._write_google_sheet(worksheet, frame)
-
         self._atomic_write_local(frame)
-        if spreadsheet is not None:
-            self._write_sync_hash(frame, list(frame.columns))
+        if spreadsheet is not None and worksheet is not None:
+            _queue_google_sheet_write(
+                spreadsheet,
+                worksheet,
+                frame,
+                self,
+                list(frame.columns),
+            )
 
     def _atomic_write_local(self, frame: pd.DataFrame) -> None:
         descriptor, temporary_name = tempfile.mkstemp(
@@ -150,6 +248,7 @@ class CsvStorage:
     ) -> pd.DataFrame:
         spreadsheet = _google_spreadsheet()
         if spreadsheet is not None:
+            _flush_pending_google_sheet_writes()
             worksheet = self._google_worksheet(spreadsheet, columns)
             local_frame = self._read_local_csv(columns)
             local_hash = self._data_hash(local_frame, columns)
@@ -199,9 +298,14 @@ class CsvStorage:
 
             if previous_hash is None:
                 if remote_frame.empty and not local_is_valid:
-                    self._write_google_sheet(worksheet, remote_frame)
+                    _queue_google_sheet_write(
+                        spreadsheet,
+                        worksheet,
+                        remote_frame,
+                        self,
+                        columns,
+                    )
                     self._atomic_write_local(remote_frame)
-                    self._write_sync_hash(remote_frame, columns)
                     return remote_frame
                 if remote_frame.empty:
                     local_wins = True
@@ -224,8 +328,13 @@ class CsvStorage:
                     local_wins = self._local_is_newer(spreadsheet)
 
             if local_wins:
-                self._write_google_sheet(worksheet, local_frame)
-                self._write_sync_hash(local_frame, columns)
+                _queue_google_sheet_write(
+                    spreadsheet,
+                    worksheet,
+                    local_frame,
+                    self,
+                    columns,
+                )
                 return local_frame
 
             self._atomic_write_local(remote_frame)
@@ -272,14 +381,23 @@ class CsvStorage:
         self, spreadsheet: gspread.Spreadsheet, columns: list[str]
     ) -> gspread.Worksheet:
         title = self.path.stem
-        try:
-            return spreadsheet.worksheet(title)
-        except WorksheetNotFound:
-            return spreadsheet.add_worksheet(
-                title=title,
-                rows=1000,
-                cols=max(len(columns), 1),
-            )
+        key = (spreadsheet.id, title)
+        with _GOOGLE_WORKSHEETS_LOCK:
+            worksheet = _GOOGLE_WORKSHEETS.get(key)
+            if worksheet is None:
+                for existing_worksheet in spreadsheet.worksheets():
+                    _GOOGLE_WORKSHEETS[
+                        (spreadsheet.id, existing_worksheet.title)
+                    ] = existing_worksheet
+                worksheet = _GOOGLE_WORKSHEETS.get(key)
+                if worksheet is None:
+                    worksheet = spreadsheet.add_worksheet(
+                        title=title,
+                        rows=1000,
+                        cols=max(len(columns), 1),
+                    )
+                _GOOGLE_WORKSHEETS[key] = worksheet
+            return worksheet
 
     @classmethod
     def _data_hash(cls, frame: pd.DataFrame, columns: list[str]) -> str:
@@ -323,28 +441,6 @@ class CsvStorage:
             temporary_path.unlink(missing_ok=True)
 
     @staticmethod
-    def _write_google_sheet(
-        worksheet: gspread.Worksheet, frame: pd.DataFrame
-    ) -> None:
-        columns = list(frame.columns)
-        values = [columns]
-        for row in frame.itertuples(index=False, name=None):
-            values.append([CsvStorage._cell_value(value) for value in row])
-
-        if worksheet.row_count < len(values) or worksheet.col_count < len(columns):
-            worksheet.resize(
-                rows=max(worksheet.row_count, len(values)),
-                cols=max(worksheet.col_count, len(columns)),
-            )
-        _invalidate_google_sheet_cache(worksheet)
-        worksheet.clear()
-        worksheet.update(
-            values=values,
-            range_name="A1",
-            value_input_option="RAW",
-        )
-
-    @staticmethod
     def _cell_value(value: Any) -> Any:
         if pd.isna(value):
             return ""
@@ -355,6 +451,90 @@ class CsvStorage:
         if hasattr(value, "isoformat"):
             return value.isoformat()
         return str(value)
+
+
+def _google_sheet_update_requests(
+    worksheet: gspread.Worksheet, frame: pd.DataFrame
+) -> list[dict[str, Any]]:
+    columns = list(frame.columns)
+    values = [columns]
+    values.extend(
+        [
+            CsvStorage._cell_value(value)
+            for value in row
+        ]
+        for row in frame.itertuples(index=False, name=None)
+    )
+    row_count = max(worksheet.row_count, len(values), 1)
+    col_count = max(worksheet.col_count, len(columns), 1)
+    requests: list[dict[str, Any]] = []
+
+    if row_count != worksheet.row_count or col_count != worksheet.col_count:
+        requests.append(
+            {
+                "updateSheetProperties": {
+                    "properties": {
+                        "sheetId": worksheet.id,
+                        "gridProperties": {
+                            "rowCount": row_count,
+                            "columnCount": col_count,
+                        },
+                    },
+                    "fields": "gridProperties.rowCount,gridProperties.columnCount",
+                }
+            }
+        )
+
+    requests.append(
+        {
+            "updateCells": {
+                "range": {
+                    "sheetId": worksheet.id,
+                    "startRowIndex": 0,
+                    "startColumnIndex": 0,
+                    "endRowIndex": row_count,
+                    "endColumnIndex": col_count,
+                },
+                "fields": "userEnteredValue",
+            }
+        }
+    )
+
+    rows = []
+    for row in values:
+        cells = []
+        for value in row:
+            if isinstance(value, bool):
+                entered_value = {"boolValue": value}
+            elif isinstance(value, (int, float)):
+                entered_value = {"numberValue": value}
+            elif value == "":
+                entered_value = None
+            else:
+                entered_value = {"stringValue": str(value)}
+            cells.append(
+                {"userEnteredValue": entered_value}
+                if entered_value is not None
+                else {}
+            )
+        rows.append({"values": cells})
+
+    requests.append(
+        {
+            "updateCells": {
+                "range": {
+                    "sheetId": worksheet.id,
+                    "startRowIndex": 0,
+                    "startColumnIndex": 0,
+                    "endRowIndex": len(values),
+                    "endColumnIndex": max(len(columns), 1),
+                },
+                "rows": rows,
+                "fields": "userEnteredValue",
+            }
+        }
+    )
+    return requests
 
 
 class FixtureStorage(CsvStorage):
