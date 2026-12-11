@@ -1,4 +1,4 @@
-"""ERNIE implementation of the prediction model interface via OpenRouter."""
+"""Free-model prediction provider using OpenRouter model fallbacks."""
 
 from __future__ import annotations
 
@@ -13,7 +13,11 @@ import requests
 from prompting import PROMPT_VERSION, build_match_prediction_prompt
 
 
-MODEL = "baidu/ernie-5.5-flash-preview:free"
+MODEL = "google/gemma-4-31b-it:free"
+FALLBACK_MODELS = (
+    MODEL,
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+)
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
 REQUEST_TIMEOUT_SECONDS = 60
 
@@ -46,7 +50,7 @@ def predict_match(fixture: dict[str, Any]) -> str | None:
                 "Content-Type": "application/json",
             },
             json={
-                "model": MODEL,
+                "models": list(FALLBACK_MODELS),
                 "messages": [{"role": "user", "content": prompt}],
                 "reasoning": {"enabled": True},
             },
@@ -55,25 +59,33 @@ def predict_match(fixture: dict[str, Any]) -> str | None:
         response.raise_for_status()
         message = response.json()["choices"][0]["message"]
         return (message.get("content") or "").strip() or None
+    except requests.HTTPError as error:
+        response_text = error.response.text[:500] if error.response is not None else ""
+        LOGGER.warning(
+            "OpenRouter prediction failed with HTTP %s: %s",
+            error.response.status_code if error.response is not None else "error",
+            response_text or error,
+        )
+        return None
     except (requests.RequestException, ValueError, KeyError, IndexError, TypeError) as error:
         LOGGER.warning("OpenRouter prediction failed: %s", error)
         return None
 
 
-class OpenRouterErniePredictionModel:
-    """ERNIE 5.5 Flash Preview match prediction provider."""
+class OpenRouterFreePredictionModel:
+    """Free-model prediction provider routed by OpenRouter."""
 
-    name = "openrouter-ernie"
-    model_id = MODEL
+    name = "openrouter-free"
+    model_id = "openrouter-free"
     prompt_version = PROMPT_VERSION
 
     def predict_match(self, fixture: dict[str, Any]) -> str | None:
         return predict_match(fixture)
 
 
-def get_prediction_model() -> OpenRouterErniePredictionModel:
-    """Create the configured OpenRouter ERNIE prediction provider."""
-    return OpenRouterErniePredictionModel()
+def get_prediction_model() -> OpenRouterFreePredictionModel:
+    """Create the OpenRouter free-model prediction provider."""
+    return OpenRouterFreePredictionModel()
 
 
 def predict_upcoming(

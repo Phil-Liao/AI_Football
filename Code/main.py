@@ -155,10 +155,16 @@ class MainApplication:
             "model_summaries": model_summaries,
         }
 
-    def predict_missing(self, fixtures: pd.DataFrame) -> dict[str, dict[str, str]]:
-        """Run every registered provider for fixtures missing a prediction."""
+    def predict_missing(
+        self,
+        fixtures: pd.DataFrame,
+        *,
+        refresh_existing: bool = False,
+    ) -> dict[str, dict[str, str]]:
+        """Run registered providers, optionally replacing existing predictions."""
         return predict_upcoming_for_models(
             fixtures,
             self.prediction_storage,
             fixture_history=fixtures,
+            refresh_existing=refresh_existing,
         )

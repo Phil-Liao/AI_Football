@@ -332,14 +332,17 @@ else:
         st.markdown('<div class="section-head"><p class="section-title">Matchday fixtures</p></div>', unsafe_allow_html=True)
     with action:
         st.write("")
-        predict_clicked = st.button("✦  Predict missing", use_container_width=True, key="predict_upcoming")
+        predict_clicked = st.button("✦  Update predictions", use_container_width=True, key="predict_upcoming")
 
     if predict_clicked:
         if all_fixtures.empty:
             st.warning("No stored fixtures found. Run football_data.py to fetch the matchday fixtures.")
         else:
             with st.spinner("The models are predicting missing matches..."):
-                new_predictions = application.predict_missing(all_fixtures)
+                new_predictions = application.predict_missing(
+                    all_fixtures,
+                    refresh_existing=True,
+                )
                 merged_predictions = {
                     model_name: dict(model_predictions)
                     for model_name, model_predictions in disk_predictions.items()

@@ -112,6 +112,7 @@ def predict_upcoming_for_models(
     model_names: Iterable[str] | None = None,
     *,
     fixture_history: pd.DataFrame | None = None,
+    refresh_existing: bool = False,
 ) -> dict[str, dict[str, str]]:
     """Predict every fixture missing a saved prediction from each provider."""
     predictions: dict[str, dict[str, str]] = {}
@@ -121,6 +122,7 @@ def predict_upcoming_for_models(
             fixtures,
             prediction_storage,
             fixture_history=fixture_history,
+            refresh_existing=refresh_existing,
         )
     return predictions
 
@@ -192,6 +194,7 @@ def predict_upcoming(
     *,
     fixture_history: pd.DataFrame | None = None,
     prediction_history: pd.DataFrame | None = None,
+    refresh_existing: bool = False,
 ) -> dict[str, str]:
     """Predict fixtures missing this model's result, regardless of match status."""
     if fixtures.empty:
@@ -214,12 +217,13 @@ def predict_upcoming(
         _fixture_key(row)
         for row in prediction_records
         if _text(row.get("model")) == model.model_id
+        and _text(row.get("prompt_version")) == model.prompt_version
         and _is_available_prediction(row.get("prediction"))
     }
     candidates = [
         row
         for row in fixtures.to_dict("records")
-        if _fixture_key(row) not in already_predicted
+        if refresh_existing or _fixture_key(row) not in already_predicted
     ]
     candidates.sort(key=_kickoff_sort_key)
 

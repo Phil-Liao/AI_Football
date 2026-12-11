@@ -9,6 +9,7 @@ import pandas as pd
 from gspread.exceptions import WorksheetNotFound
 
 import storage
+from storage import PredictionStorage
 
 
 class FakeWorksheet:
@@ -348,6 +349,63 @@ class GoogleSheetsStorageTests(unittest.TestCase):
             self.assertEqual(client.opened_title, "touchline")
             self.assertEqual(refreshed.loc[0, "value"], "after")
             self.assertEqual(worksheet.read_count, 2)
+
+    def test_prediction_updates_are_written_to_and_loaded_from_predictions_tab(self) -> None:
+        columns = PredictionStorage.COLUMNS
+        worksheet = FakeWorksheet(
+            [
+                columns,
+                [
+                    "match-1",
+                    "2026-12-10",
+                    "Home",
+                    "Away",
+                    "model-1",
+                    "Old prediction",
+                    "1",
+                    "stored",
+                    "2026-12-09T12:00:00+00:00",
+                ],
+            ],
+            title="predictions",
+        )
+        spreadsheet = FakeSpreadsheet({"predictions": worksheet})
+        env_patch, cache_patch, auth_patch, _client = self._google_client_patches(
+            spreadsheet
+        )
+
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            env_patch,
+            cache_patch,
+            auth_patch,
+        ):
+            prediction_storage = PredictionStorage(
+                Path(directory) / "predictions.csv"
+            )
+            self.assertEqual(
+                prediction_storage.load_predictions().iloc[0]["prediction"],
+                "Old prediction",
+            )
+
+            prediction_storage.save_prediction(
+                {
+                    "match_id": "match-1",
+                    "match_date": "2026-12-10",
+                    "home_team": "Home",
+                    "away_team": "Away",
+                    "model": "model-1",
+                    "prediction": "Updated prediction",
+                    "prompt_version": "1",
+                }
+            )
+
+            loaded = prediction_storage.load_predictions()
+            self.assertEqual(
+                worksheet.values[1][columns.index("prediction")],
+                "Updated prediction",
+            )
+            self.assertEqual(loaded.iloc[0]["prediction"], "Updated prediction")
 
 
 if __name__ == "__main__":

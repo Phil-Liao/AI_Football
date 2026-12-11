@@ -38,3 +38,15 @@ match_id,match_date,home_team,away_team,model,prediction,prompt_version,status,c
 740745799,2026-11-28 15:00:00,Manchester United,Brentford,gemma-4-26b-a4b-it,Manchester United win,2,stored,2026-11-27T15:38:21.386485+00:00
 994840701,2026-11-28 15:00:00,Leeds United,Coventry City,gemma-4-26b-a4b-it,Leeds United win,2,stored,2026-11-27T15:39:33.403920+00:00
 992036602,2026-11-28 17:30:00,Ipswich Town,Aston Villa,gemma-4-26b-a4b-it,Aston Villa win,2,stored,2026-11-27T15:40:41.745191+00:00
+740745773,2026-12-12 15:00:00,Liverpool,Leeds United,gemini-3.1-flash-lite,Liverpool win,2,stored,2026-12-11T01:21:09.594717+00:00
+992036526,2026-12-12 15:00:00,Fulham,Brentford,gemini-3.1-flash-lite,Brentford win,2,stored,2026-12-11T01:21:29.542831+00:00
+998509979,2026-12-12 15:00:00,Ipswich Town,Newcastle United,gemini-3.1-flash-lite,Newcastle United win,2,stored,2026-12-11T01:21:33.842064+00:00
+1043078138,2026-12-12 17:30:00,Manchester City,Chelsea,gemini-3.1-flash-lite,Manchester City win,2,stored,2026-12-11T01:21:40.485914+00:00
+740745773,2026-12-12 15:00:00,Liverpool,Leeds United,gemma-4-26b-a4b-it,Liverpool win,2,stored,2026-12-11T01:21:54.387901+00:00
+992036526,2026-12-12 15:00:00,Fulham,Brentford,gemma-4-26b-a4b-it,Brentford win,2,stored,2026-12-11T01:22:02.964723+00:00
+998509979,2026-12-12 15:00:00,Ipswich Town,Newcastle United,gemma-4-26b-a4b-it,Draw,2,stored,2026-12-11T01:22:56.536259+00:00
+1043078138,2026-12-12 17:30:00,Manchester City,Chelsea,gemma-4-26b-a4b-it,Manchester City win,2,stored,2026-12-11T01:23:03.683935+00:00
+740745773,2026-12-12 15:00:00,Liverpool,Leeds United,nvidia/nemotron-3.5-lightning:free,Liverpool win,2,stored,2026-12-11T01:23:43.839014+00:00
+992036526,2026-12-12 15:00:00,Fulham,Brentford,nvidia/nemotron-3.5-lightning:free,Brentford win,2,stored,2026-12-11T01:25:39.163028+00:00
+998509979,2026-12-12 15:00:00,Ipswich Town,Newcastle United,nvidia/nemotron-3.5-lightning:free,Draw,2,stored,2026-12-11T01:26:33.171445+00:00
+1043078138,2026-12-12 17:30:00,Manchester City,Chelsea,nvidia/nemotron-3.5-lightning:free,Chelsea win,2,stored,2026-12-11T01:30:31.377194+00:00

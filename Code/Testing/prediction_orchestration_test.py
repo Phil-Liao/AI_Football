@@ -170,6 +170,69 @@ class PredictionOrchestrationTests(unittest.TestCase):
                 {"already-first", "missing-completed", "missing-upcoming"},
             )
 
+    def test_prompt_version_change_generates_a_new_saved_prediction(self) -> None:
+        fixtures = pd.DataFrame(
+            [{"match_id": "match-1", "home_team": "Home", "status": "scheduled"}]
+        )
+        model = FakeModel("first", "first-id")
+        model.prompt_version = "2"
+
+        with tempfile.TemporaryDirectory() as directory:
+            storage = PredictionStorage(Path(directory) / "predictions.csv")
+            storage.save_prediction(
+                {
+                    "match_id": "match-1",
+                    "model": "first-id",
+                    "prediction": "Old prediction",
+                    "prompt_version": "1",
+                }
+            )
+
+            result = prediction.predict_upcoming(model, fixtures, storage)
+
+            self.assertEqual(
+                result,
+                {"match-1": "first prediction for Home"},
+            )
+            saved = storage.load_predictions()
+            self.assertEqual(
+                {str(value) for value in saved["prompt_version"]},
+                {"1", "2"},
+            )
+
+    def test_refresh_replaces_existing_prediction_for_same_prompt_version(self) -> None:
+        class UpdatedModel(FakeModel):
+            def predict_match(self, _fixture: dict[str, object]) -> str:
+                return "Updated prediction"
+
+        fixtures = pd.DataFrame(
+            [{"match_id": "match-1", "home_team": "Home", "status": "scheduled"}]
+        )
+        model = UpdatedModel("first", "first-id")
+
+        with tempfile.TemporaryDirectory() as directory:
+            storage = PredictionStorage(Path(directory) / "predictions.csv")
+            storage.save_prediction(
+                {
+                    "match_id": "match-1",
+                    "model": "first-id",
+                    "prediction": "Old prediction",
+                    "prompt_version": "1",
+                }
+            )
+
+            result = prediction.predict_upcoming(
+                model,
+                fixtures,
+                storage,
+                refresh_existing=True,
+            )
+
+            saved = storage.load_predictions()
+            self.assertEqual(result, {"match-1": "Updated prediction"})
+            self.assertEqual(len(saved), 1)
+            self.assertEqual(saved.iloc[0]["prediction"], "Updated prediction")
+
     def test_model_input_hides_target_result_and_has_only_prior_context(self) -> None:
         class RecordingModel(FakeModel):
             def __init__(self) -> None:
@@ -300,7 +363,7 @@ class PredictionOrchestrationTests(unittest.TestCase):
         self.assertNotIn("999", prompt)
         self.assertNotIn("888", prompt)
 
-    def test_openrouter_ernie_uses_shared_prompt_and_configured_key(self) -> None:
+    def test_openrouter_uses_shared_prompt_and_configured_key(self) -> None:
         response = unittest.mock.Mock()
         response.json.return_value = {
             "choices": [{"message": {"content": "Draw"}}]
@@ -327,7 +390,11 @@ class PredictionOrchestrationTests(unittest.TestCase):
             post.call_args.kwargs["headers"]["Authorization"], "Bearer test-key"
         )
         self.assertEqual(
-            post.call_args.kwargs["json"]["model"], openrouter_prediction.MODEL
+            post.call_args.kwargs["json"]["models"],
+            list(openrouter_prediction.FALLBACK_MODELS),
+        )
+        self.assertTrue(
+            all(model.endswith(":free") for model in post.call_args.kwargs["json"]["models"])
         )
         self.assertEqual(
             post.call_args.kwargs["json"]["reasoning"], {"enabled": True}
