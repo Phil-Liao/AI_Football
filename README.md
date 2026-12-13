@@ -1,12 +1,20 @@
 # AI_Football
 
-An AI-powered Premier League match predictor that compares language-model predictions with final match results.
+A Premier League match dashboard focused on fixtures, predictions, scores, and model performance.
 
 **Live demo:** [touchline.streamlit.app](https://touchline.streamlit.app/)
 
-**MVP note:** The dashboard starts without a `.env` file or API credentials and
-displays bundled local CSV data. Credentials are only needed for live fixture
-refresh, AI predictions, or optional Google Sheets sync.
+## MVP
+
+**The MVP is just the dashboard.**
+
+The dashboard reads bundled local CSV files and presents the existing Premier
+League fixtures, predictions, scores, and model performance. It starts without
+a `.env` file or API credentials.
+
+Live fixture refresh, AI-generated predictions, scheduling, Google Sheets sync,
+and automated cloud deployment are not part of the MVP. They are optional
+integrations or future work beyond the dashboard.
 
 ## The Problem
 
@@ -14,30 +22,42 @@ Football fans and fantasy players often rely on intuition or fragmented informat
 
 ## How It Works
 
-The Streamlit app loads fixtures and saved results from local CSV storage, refreshes Premier League data through FootballData.io, and sends match context to registered prediction providers. The current provider is Gemma 4. Predictions are stored in `Code/predictions.csv`; completed fixtures are compared with their actual outcome and scored in `Code/scores.csv`. A background scheduler also predicts tomorrow's fixtures once per day at 06:00 while the app is running.
+The MVP is a Streamlit dashboard that loads bundled data from local CSV files.
+It visualizes fixtures, saved predictions, final outcomes, and scores. It does
+not require an external API or a background service.
 
-![AI_Football system diagram](System_Diagram.drawio.svg)
+### MVP diagram
 
-The request flow is:
+The MVP dashboard flow is shown below.
 
-1. `Code/app.py` starts the dashboard and its daily prediction scheduler.
-2. `Code/main.py` coordinates fixture refreshes, prediction calls, storage, and scoring.
-3. `Code/football_data.py` retrieves fixtures and results from FootballData.io.
-4. `Code/prediction.py` discovers provider modules and prevents duplicate predictions.
-5. `Code/gemma4_prediction.py` builds a pre-match prompt for Gemma 4 and saves available outcomes.
-6. `Code/scoring.py` awards 1 point for a home win, draw, or away win prediction that matches the final result.
-7. `Code/storage.py` persists fixtures, predictions, and scores in process-safe CSV files.
+![AI_Football MVP diagram](System_Diagram.drawio.svg)
+
+### Original system diagram (not AI generated)
+
+The original, hand-created system diagram is preserved below for historical
+reference.
+
+![AI_Football original system diagram](System_Diagram.original.drawio.svg)
+
+The MVP data flow is:
+
+1. `Code/app.py` starts the Streamlit dashboard.
+2. The dashboard reads `Code/data.csv`, `Code/predictions.csv`, and
+   `Code/scores.csv`.
+3. pandas and Altair turn the local records into tables and charts.
+
+The additional refresh, prediction, scoring, scheduling, storage, and Sheets
+code is optional supporting functionality for a later version, not a required
+part of the MVP.
 
 ## Tech Stack
 
 - **Language:** Python 3
 - **Dashboard:** Streamlit
 - **Data and charting:** pandas, Altair
-- **Scheduling:** APScheduler
-- **API and environment tools:** requests, python-dotenv
-- **AI:** Google Gen AI SDK
-- **External data:** [FootballData.io](https://footballdata.io/) Premier League API
-- **Data storage:** CSV files with file locks and atomic writes
+- **MVP data source:** Bundled local CSV files
+- **Later integrations:** APScheduler, requests, python-dotenv, Google Gen AI SDK,
+  [FootballData.io](https://footballdata.io/), Google Sheets, and live deployment
 
 ## Setup and Run
 
@@ -146,7 +166,9 @@ streamlit run Code/app.py
 
 Open the local URL printed by Streamlit, usually `http://localhost:8501`. The app loads existing CSV data immediately. Use **Refresh fixtures** to retrieve yesterday's and tomorrow's Premier League matches, or use **Predict missing** to generate and store predictions that do not already exist.
 
-The dashboard starts a daily prediction job at 06:00 in the host's local timezone. It remains active while the Streamlit process is running.
+These refresh and prediction controls are optional integrations beyond the MVP.
+They only work when the related credentials are configured. The MVP itself
+works without them and displays the bundled CSV data.
 
 ### Example input and output
 
@@ -198,19 +220,14 @@ predictions require the corresponding credentials described above.
 
 ## Roadmap
 
-- [x] Build the Streamlit Premier League dashboard
-- [x] Integrate FootballData.io fixture and result retrieval
-- [x] Integrate Google Gen AI Gemma 4 predictions
-- [x] Store fixtures, predictions, and scores in CSV files
-- [x] Score completed matches and build a leaderboard
-- [x] Schedule daily predictions at 06:00
-- [x] Add process-safe CSV locking and atomic writes
-- [x] Add provider discovery and model-neutral prediction orchestration
-- [x] Add unit tests for storage, API clients, scoring, and prediction flows
-- [x] Add walkthrough video
-- [x] Add multiple prediction models
+- [x] Build and deploy the Premier League dashboard MVP
+- [ ] Integrate live fixture and result retrieval
+- [ ] Integrate AI-generated predictions
+- [ ] Score completed matches and build a leaderboard
+- [ ] Schedule daily predictions
+- [ ] Add Google Sheets synchronization
+- [ ] Add multiple prediction models
 - [ ] Add fantasy football substitution and transfer policies
-- [x] Add automated cloud deployment
 
 ## Demo
 
