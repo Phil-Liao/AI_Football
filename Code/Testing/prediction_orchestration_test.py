@@ -1,9 +1,11 @@
+import os
 import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
+import dotenv
 import pandas as pd
 from google.genai import errors
 from requests import ConnectionError, Response
@@ -125,6 +127,40 @@ class PredictionOrchestrationTests(unittest.TestCase):
             self.assertEqual(len(matches), 1)
             self.assertEqual(refreshed.loc["unscored", "home_score"], 2)
             self.assertEqual(refreshed.loc["unscored", "away_score"], 1)
+
+    def test_local_dashboard_and_predictions_work_without_environment_credentials(
+        self,
+    ) -> None:
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.dict(os.environ, {}, clear=True),
+            patch.object(dotenv, "load_dotenv"),
+        ):
+            fixture_storage = FixtureStorage(Path(directory) / "data.csv")
+            fixture_storage.save_matchday(
+                [
+                    {
+                        "match_id": "local-match",
+                        "match_date": "2027-01-01 15:00:00",
+                        "home_team": "Home",
+                        "away_team": "Away",
+                        "status": "scheduled",
+                    }
+                ]
+            )
+            application = MainApplication(Path(directory))
+
+            dashboard = application.load_dashboard()
+            predictions = application.predict_missing(dashboard["fixtures"])
+
+        self.assertEqual(len(dashboard["fixtures"]), 1)
+        self.assertTrue(predictions)
+        self.assertTrue(
+            all(
+                not model_predictions
+                for model_predictions in predictions.values()
+            )
+        )
 
     def test_predicts_only_fixtures_missing_for_each_registered_model(self) -> None:
         fixtures = pd.DataFrame(
@@ -430,7 +466,7 @@ class PredictionOrchestrationTests(unittest.TestCase):
         }
 
         with (
-            patch.dict("os.environ", {"OPEN_ROUTER_KEY": "test-key"}),
+            patch.dict("os.environ", {"OPEN_ROUTER_KEY2": "test-key"}),
             patch.object(nemotron_prediction.dotenv, "load_dotenv"),
             patch.object(
                 nemotron_prediction.requests,

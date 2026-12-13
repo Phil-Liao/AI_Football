@@ -4,6 +4,10 @@ An AI-powered Premier League match predictor that compares language-model predic
 
 **Live demo:** [touchline.streamlit.app](https://touchline.streamlit.app/)
 
+**MVP note:** The dashboard starts without a `.env` file or API credentials and
+displays bundled local CSV data. Credentials are only needed for live fixture
+refresh, AI predictions, or optional Google Sheets sync.
+
 ## The Problem
 
 Football fans and fantasy players often rely on intuition or fragmented information to predict match outcomes. AI_Football aims to give an English Premier League match an automated second opinion, preserve each model's prediction, and score it against the actual result so that model performance can be compared over time.
@@ -39,12 +43,8 @@ The request flow is:
 
 ### 1. Prerequisites
 
-Install:
-
-- Python 3.10 or newer
-- `git`
-- A Google AI API key with access to `gemma-4-26b-a4b-it` and other models
-- A FootballData.io API key
+Install Python 3.10 or newer and `git`. API credentials are optional: the
+dashboard runs from the bundled local CSV files without a `.env` file.
 
 ### 2. Clone the repository
 
@@ -78,9 +78,15 @@ python -m pip install --upgrade pip
 python -m pip install -r Code/requirements.txt
 ```
 
-### 5. Configure API credentials
+### 5. (Optional) Configure API credentials
 
-Create `Code/.env` from the included template:
+No `.env` file or environment variables are needed to launch the MVP. The
+dashboard immediately displays the fixtures and saved predictions in
+`Code/data.csv`, `Code/predictions.csv`, and `Code/scores.csv`, and continues
+using local CSV storage.
+
+To enable live fixture refreshes and AI predictions, create `Code/.env` from
+the included template:
 
 macOS/Linux:
 
@@ -94,13 +100,21 @@ Windows PowerShell:
 Copy-Item Code/.env.example Code/.env
 ```
 
-Open `Code/.env` and configure the API credentials:
+Set only the credentials for the services you want to use:
 
 ```dotenv
 GOOGLE_API_KEY=your_google_ai_api_key
+GOOGLE_API_KEY2=your_second_google_ai_api_key
+OPEN_ROUTER_KEY=your_openrouter_api_key
+OPEN_ROUTER_KEY2=your_second_openrouter_api_key
 FOOTBALLDATAIO_KEY=your_footballdata_io_api_key
 GOOGLE_SERVICE_ACCOUNT_JSON=/path/to/service-account.json
 ```
+
+`FOOTBALLDATAIO_KEY` enables **Refresh fixtures**. The prediction providers
+need their corresponding Google or OpenRouter key to generate predictions.
+Without those keys, the dashboard still loads and displays local data; refresh
+and prediction features that call those services are unavailable.
 
 `GOOGLE_SERVICE_ACCOUNT_JSON` can be the path to the service-account JSON
 file, or the complete JSON object itself. Keep `Code/.env` and the service
@@ -179,7 +193,8 @@ $env:PYTHONPATH="Code"
 python -m unittest discover -s Code/Testing -p '*_test.py'
 ```
 
-Some tests make API requests and require valid credentials in `Code/.env`.
+The unit tests run without API credentials; live fixture refreshes and
+predictions require the corresponding credentials described above.
 
 ## Roadmap
 
