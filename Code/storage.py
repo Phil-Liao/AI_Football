@@ -1,31 +1,28 @@
-"""Thread/process-safe CSV storage for fixtures and predictions."""
+"""Google Sheets storage for fixtures, predictions, and scores."""
 
 from __future__ import annotations
 
 import atexit
-import hashlib
 import json
 import logging
 import os
-import tempfile
 import threading
 import time
-from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Generator
+from typing import Any
 
 import gspread
 import pandas as pd
 from gspread.exceptions import SpreadsheetNotFound
 
 
-_THREAD_LOCKS: dict[str, threading.RLock] = {}
-_THREAD_LOCKS_GUARD = threading.Lock()
 _GOOGLE_SPREADSHEET: gspread.Spreadsheet | None = None
 _GOOGLE_SPREADSHEET_LOCK = threading.Lock()
 _GOOGLE_WORKSHEETS: dict[tuple[str, str], gspread.Worksheet] = {}
 _GOOGLE_WORKSHEETS_LOCK = threading.Lock()
+_WORKSHEET_LOCKS: dict[str, threading.RLock] = {}
+_WORKSHEET_LOCKS_GUARD = threading.Lock()
 _SHEET_VALUES_CACHE_TTL_SECONDS = 10.0
 _SHEET_VALUES_CACHE: dict[
     tuple[str, int], tuple[float, list[list[str]]]
@@ -38,7 +35,6 @@ _PENDING_GOOGLE_SHEET_WRITES: dict[
         gspread.Spreadsheet,
         gspread.Worksheet,
         pd.DataFrame,
-        CsvStorage,
         list[str],
     ],
 ] = {}
@@ -74,7 +70,7 @@ def _flush_pending_google_sheet_writes() -> None:
         return
 
     grouped_requests: dict[str, tuple[gspread.Spreadsheet, list[dict[str, Any]]]] = {}
-    for _key, (spreadsheet, worksheet, frame, _storage, _columns) in pending.items():
+    for _key, (spreadsheet, worksheet, frame, _columns) in pending.items():
         group = grouped_requests.setdefault(
             spreadsheet.id,
             (spreadsheet, []),
@@ -84,8 +80,6 @@ def _flush_pending_google_sheet_writes() -> None:
     try:
         for spreadsheet, requests in grouped_requests.values():
             spreadsheet.batch_update({"requests": requests})
-        for _key, (_spreadsheet, _worksheet, frame, csv_storage, columns) in pending.items():
-            csv_storage._write_sync_hash(frame, columns)
     except Exception:
         with _PENDING_GOOGLE_SHEET_WRITES_LOCK:
             for key, write in pending.items():
@@ -108,7 +102,6 @@ def _queue_google_sheet_write(
     spreadsheet: gspread.Spreadsheet,
     worksheet: gspread.Worksheet,
     frame: pd.DataFrame,
-    csv_storage: CsvStorage,
     columns: list[str],
 ) -> None:
     key = (worksheet.spreadsheet_id, worksheet.id)
@@ -117,7 +110,6 @@ def _queue_google_sheet_write(
             spreadsheet,
             worksheet,
             frame.copy(deep=True),
-            csv_storage,
             columns.copy(),
         )
         _schedule_google_sheet_flush_locked()
@@ -150,12 +142,19 @@ def _invalidate_google_sheet_cache(worksheet: gspread.Worksheet) -> None:
         _SHEET_VALUES_CACHE.pop(key, None)
 
 
-def _google_spreadsheet() -> gspread.Spreadsheet | None:
+def _worksheet_lock(worksheet_title: str) -> threading.RLock:
+    with _WORKSHEET_LOCKS_GUARD:
+        return _WORKSHEET_LOCKS.setdefault(worksheet_title, threading.RLock())
+
+
+def _google_spreadsheet() -> gspread.Spreadsheet:
     global _GOOGLE_SPREADSHEET
 
     credentials_value = os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")
     if not credentials_value:
-        return None
+        raise RuntimeError(
+            "Google Sheets storage requires GOOGLE_SERVICE_ACCOUNT_JSON."
+        )
 
     with _GOOGLE_SPREADSHEET_LOCK:
         if _GOOGLE_SPREADSHEET is None:
@@ -186,202 +185,60 @@ def _google_spreadsheet() -> gspread.Spreadsheet | None:
     return _GOOGLE_SPREADSHEET
 
 
-def _thread_lock(path: Path) -> threading.RLock:
-    key = str(path.resolve())
-    with _THREAD_LOCKS_GUARD:
-        return _THREAD_LOCKS.setdefault(key, threading.RLock())
+class GoogleSheetsStorage:
+    """Read and update a worksheet in the configured touchline spreadsheet."""
 
+    def __init__(self, worksheet_title: str) -> None:
+        self.worksheet_title = worksheet_title
+        self._lock = _worksheet_lock(worksheet_title)
 
-class CsvStorage:
-    """Base class for race-safe CSV read and atomic read-modify-write operations."""
-
-    def __init__(self, path: str | Path) -> None:
-        self.path = Path(path)
-        self.lock_path = self.path.with_name(f".{self.path.name}.lock")
-        self.sync_state_path = self.path.with_name(f".{self.path.name}.sync.json")
-        self._thread_lock = _thread_lock(self.path)
-
-    @contextmanager
-    def _lock(self) -> Generator[None, None, None]:
-        import fcntl
-
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self._thread_lock:
-            with self.lock_path.open("a+") as lock_file:
-                fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
-                try:
-                    yield
-                finally:
-                    fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
-
-    def _atomic_write(self, frame: pd.DataFrame) -> None:
+    def _write_frame(self, frame: pd.DataFrame) -> None:
         spreadsheet = _google_spreadsheet()
-        worksheet = (
-            self._google_worksheet(spreadsheet, list(frame.columns))
-            if spreadsheet is not None
-            else None
+        worksheet = self._google_worksheet(spreadsheet, list(frame.columns))
+        _queue_google_sheet_write(
+            spreadsheet,
+            worksheet,
+            frame,
+            list(frame.columns),
         )
-        self._atomic_write_local(frame)
-        if spreadsheet is not None and worksheet is not None:
-            _queue_google_sheet_write(
-                spreadsheet,
-                worksheet,
-                frame,
-                self,
-                list(frame.columns),
-            )
 
-    def _atomic_write_local(self, frame: pd.DataFrame) -> None:
-        descriptor, temporary_name = tempfile.mkstemp(
-            prefix=f".{self.path.name}.", suffix=".tmp", dir=self.path.parent
-        )
-        os.close(descriptor)
-        temporary_path = Path(temporary_name)
-        try:
-            frame.to_csv(temporary_path, index=False)
-            os.replace(temporary_path, self.path)
-        finally:
-            temporary_path.unlink(missing_ok=True)
-
-    def _read_csv(
+    def _read_frame(
         self, columns: list[str], *, force_remote_refresh: bool = False
     ) -> pd.DataFrame:
         spreadsheet = _google_spreadsheet()
-        if spreadsheet is not None:
-            _flush_pending_google_sheet_writes()
-            worksheet = self._google_worksheet(spreadsheet, columns)
-            local_frame = self._read_local_csv(columns)
-            local_hash = self._data_hash(local_frame, columns)
-            previous_hash = self._read_sync_hash()
-            local_is_valid = self._local_csv_has_columns(columns)
-            local_changed = (
-                local_is_valid
-                and (previous_hash is None or local_hash != previous_hash)
-            )
-            values = _google_sheet_values(
-                worksheet,
-                force_refresh=force_remote_refresh or local_changed,
-            )
-            remote_frame = pd.DataFrame(columns=columns)
-            if values and any(value.strip() for value in values[0]):
-                headers = values[0]
-                missing_columns = set(columns).difference(headers)
-                if missing_columns:
-                    missing = ", ".join(sorted(missing_columns))
-                    raise ValueError(
-                        f"Worksheet {worksheet.title!r} is missing expected "
-                        f"column(s): {missing}"
-                    )
-                rows = [
-                    (row + [""] * len(headers))[:len(headers)]
-                    for row in values[1:]
-                ]
-                remote_frame = pd.DataFrame(rows, columns=headers).reindex(
-                    columns=columns
-                )
-            elif values and any(
-                value.strip()
-                for row in values[1:]
-                for value in row
-            ):
+        _flush_pending_google_sheet_writes()
+        worksheet = self._google_worksheet(spreadsheet, columns)
+        values = _google_sheet_values(
+            worksheet,
+            force_refresh=force_remote_refresh,
+        )
+        if not values:
+            return pd.DataFrame(columns=columns)
+        if not any(value.strip() for value in values[0]):
+            if any(value.strip() for row in values[1:] for value in row):
                 raise ValueError(
                     f"Worksheet {worksheet.title!r} contains data but has no header row"
                 )
-
-            remote_hash = self._data_hash(remote_frame, columns)
-
-            if local_hash == remote_hash:
-                if not local_is_valid:
-                    self._atomic_write_local(remote_frame)
-                self._write_sync_hash(remote_frame, columns)
-                return local_frame
-
-            if previous_hash is None:
-                if remote_frame.empty and not local_is_valid:
-                    _queue_google_sheet_write(
-                        spreadsheet,
-                        worksheet,
-                        remote_frame,
-                        self,
-                        columns,
-                    )
-                    self._atomic_write_local(remote_frame)
-                    return remote_frame
-                if remote_frame.empty:
-                    local_wins = True
-                elif not local_is_valid:
-                    local_wins = False
-                else:
-                    local_wins = self._local_is_newer(spreadsheet)
-            else:
-                local_changed = (
-                    local_is_valid and local_hash != previous_hash
-                )
-                remote_changed = remote_hash != previous_hash
-                if local_changed and not remote_changed:
-                    local_wins = True
-                elif remote_changed and not local_changed:
-                    local_wins = False
-                elif not local_is_valid:
-                    local_wins = False
-                else:
-                    local_wins = self._local_is_newer(spreadsheet)
-
-            if local_wins:
-                _queue_google_sheet_write(
-                    spreadsheet,
-                    worksheet,
-                    local_frame,
-                    self,
-                    columns,
-                )
-                return local_frame
-
-            self._atomic_write_local(remote_frame)
-            self._write_sync_hash(remote_frame, columns)
-            return remote_frame
-
-        return self._read_local_csv(columns)
-
-    def _local_is_newer(self, spreadsheet: gspread.Spreadsheet) -> bool:
-        local_modified = self.path.stat().st_mtime if self.path.exists() else 0
-        remote_modified = pd.Timestamp(spreadsheet.get_lastUpdateTime()).timestamp()
-        return local_modified > remote_modified
-
-    def _local_csv_has_columns(self, columns: list[str]) -> bool:
-        if not self.path.exists() or self.path.stat().st_size == 0:
-            return False
-        try:
-            local_columns = pd.read_csv(self.path, nrows=0).columns
-        except (
-            pd.errors.EmptyDataError,
-            pd.errors.ParserError,
-            UnicodeDecodeError,
-            OSError,
-        ):
-            return False
-        return set(columns).issubset(local_columns)
-
-    def _read_local_csv(self, columns: list[str]) -> pd.DataFrame:
-        try:
-            if not self.path.exists() or self.path.stat().st_size == 0:
-                return pd.DataFrame(columns=columns)
-
-            frame = pd.read_csv(self.path, dtype={"match_id": "string"})
-        except (
-            pd.errors.EmptyDataError,
-            pd.errors.ParserError,
-            UnicodeDecodeError,
-            OSError,
-        ):
             return pd.DataFrame(columns=columns)
-        return frame.reindex(columns=columns)
+
+        headers = values[0]
+        missing_columns = set(columns).difference(headers)
+        if missing_columns:
+            missing = ", ".join(sorted(missing_columns))
+            raise ValueError(
+                f"Worksheet {worksheet.title!r} is missing expected "
+                f"column(s): {missing}"
+            )
+        rows = [
+            (row + [""] * len(headers))[:len(headers)]
+            for row in values[1:]
+        ]
+        return pd.DataFrame(rows, columns=headers).reindex(columns=columns)
 
     def _google_worksheet(
         self, spreadsheet: gspread.Spreadsheet, columns: list[str]
     ) -> gspread.Worksheet:
-        title = self.path.stem
-        key = (spreadsheet.id, title)
+        key = (spreadsheet.id, self.worksheet_title)
         with _GOOGLE_WORKSHEETS_LOCK:
             worksheet = _GOOGLE_WORKSHEETS.get(key)
             if worksheet is None:
@@ -392,53 +249,12 @@ class CsvStorage:
                 worksheet = _GOOGLE_WORKSHEETS.get(key)
                 if worksheet is None:
                     worksheet = spreadsheet.add_worksheet(
-                        title=title,
+                        title=self.worksheet_title,
                         rows=1000,
                         cols=max(len(columns), 1),
                     )
                 _GOOGLE_WORKSHEETS[key] = worksheet
             return worksheet
-
-    @classmethod
-    def _data_hash(cls, frame: pd.DataFrame, columns: list[str]) -> str:
-        rows = [
-            [str(cls._cell_value(value)) for value in row]
-            for row in frame.reindex(columns=columns).itertuples(
-                index=False, name=None
-            )
-        ]
-        data = json.dumps(
-            [columns, *rows],
-            ensure_ascii=False,
-            separators=(",", ":"),
-        ).encode("utf-8")
-        return hashlib.sha256(data).hexdigest()
-
-    def _read_sync_hash(self) -> str | None:
-        if not self.sync_state_path.exists():
-            return None
-        state = json.loads(self.sync_state_path.read_text(encoding="utf-8"))
-        data_hash = state.get("data_hash")
-        if not isinstance(data_hash, str):
-            raise ValueError(f"Invalid CSV sync state in {self.sync_state_path}")
-        return data_hash
-
-    def _write_sync_hash(self, frame: pd.DataFrame, columns: list[str]) -> None:
-        descriptor, temporary_name = tempfile.mkstemp(
-            prefix=f".{self.sync_state_path.name}.",
-            suffix=".tmp",
-            dir=self.sync_state_path.parent,
-        )
-        os.close(descriptor)
-        temporary_path = Path(temporary_name)
-        try:
-            temporary_path.write_text(
-                json.dumps({"data_hash": self._data_hash(frame, columns)}),
-                encoding="utf-8",
-            )
-            os.replace(temporary_path, self.sync_state_path)
-        finally:
-            temporary_path.unlink(missing_ok=True)
 
     @staticmethod
     def _cell_value(value: Any) -> Any:
@@ -460,7 +276,7 @@ def _google_sheet_update_requests(
     values = [columns]
     values.extend(
         [
-            CsvStorage._cell_value(value)
+            GoogleSheetsStorage._cell_value(value)
             for value in row
         ]
         for row in frame.itertuples(index=False, name=None)
@@ -537,7 +353,7 @@ def _google_sheet_update_requests(
     return requests
 
 
-class FixtureStorage(CsvStorage):
+class FixtureStorage(GoogleSheetsStorage):
     """Store and retrieve Premier League fixtures."""
 
     COLUMNS = [
@@ -545,22 +361,21 @@ class FixtureStorage(CsvStorage):
         "home_score", "away_score", "status", "raw_match",
     ]
 
-    def __init__(self, path: str | Path | None = None) -> None:
-        fixture_path = Path(path) if path is not None else Path(__file__).with_name("data.csv")
-        super().__init__(fixture_path)
+    def __init__(self) -> None:
+        super().__init__("data")
 
     def save_matchday(self, matches: list[dict[str, Any]]) -> pd.DataFrame:
         """Replace the stored fixture list with ``matches``."""
         frame = pd.DataFrame([self._normalize(match) for match in matches], columns=self.COLUMNS)
-        with self._lock():
-            self._atomic_write(frame)
+        with self._lock:
+            self._write_frame(frame)
         return frame
 
     def merge_matchday(self, matches: list[dict[str, Any]]) -> pd.DataFrame:
         """Replace matching fixture IDs and preserve other stored fixtures."""
         incoming = pd.DataFrame([self._normalize(match) for match in matches], columns=self.COLUMNS)
-        with self._lock():
-            existing = self._read_csv(
+        with self._lock:
+            existing = self._read_frame(
                 self.COLUMNS,
                 force_remote_refresh=True,
             )
@@ -574,16 +389,16 @@ class FixtureStorage(CsvStorage):
 
             combined = pd.concat([existing, incoming], ignore_index=True)
             combined = combined.reindex(columns=self.COLUMNS)
-            self._atomic_write(combined)
+            self._write_frame(combined)
             return combined
 
     def load_matchday(self) -> pd.DataFrame:
         """Load fixtures without exposing partial CSV writes."""
-        with self._lock():
+        with self._lock:
             return self._load_frame_unlocked()
 
     def _load_frame_unlocked(self) -> pd.DataFrame:
-        return self._read_csv(self.COLUMNS)
+        return self._read_frame(self.COLUMNS)
 
     @staticmethod
     def _normalize(match: dict[str, Any]) -> dict[str, Any]:
@@ -604,7 +419,7 @@ class FixtureStorage(CsvStorage):
         }
 
 
-class PredictionStorage(CsvStorage):
+class PredictionStorage(GoogleSheetsStorage):
     """Store model predictions with match/model/prompt upsert semantics."""
 
     COLUMNS = [
@@ -612,9 +427,8 @@ class PredictionStorage(CsvStorage):
         "prediction", "prompt_version", "status", "created_at",
     ]
 
-    def __init__(self, path: str | Path | None = None) -> None:
-        prediction_path = Path(path) if path is not None else Path(__file__).with_name("predictions.csv")
-        super().__init__(prediction_path)
+    def __init__(self) -> None:
+        super().__init__("predictions")
 
     def save_prediction(self, prediction: dict[str, Any]) -> pd.DataFrame:
         return self.save_predictions([prediction])
@@ -625,8 +439,8 @@ class PredictionStorage(CsvStorage):
             return self.load_predictions()
 
         keys = ["match_id", "model", "prompt_version"]
-        with self._lock():
-            existing = self._read_csv(
+        with self._lock:
+            existing = self._read_frame(
                 self.COLUMNS,
                 force_remote_refresh=True,
             )
@@ -636,15 +450,15 @@ class PredictionStorage(CsvStorage):
                 existing = existing.loc[~existing_keys.isin(incoming_keys)].copy()
 
             combined = pd.concat([existing, incoming], ignore_index=True).reindex(columns=self.COLUMNS)
-            self._atomic_write(combined)
+            self._write_frame(combined)
             return combined
 
     def load_predictions(self) -> pd.DataFrame:
-        with self._lock():
+        with self._lock:
             return self._load_frame_unlocked()
 
     def _load_frame_unlocked(self) -> pd.DataFrame:
-        return self._read_csv(self.COLUMNS)
+        return self._read_frame(self.COLUMNS)
 
     @staticmethod
     def _normalize(row: dict[str, Any]) -> dict[str, Any]:
@@ -661,7 +475,7 @@ class PredictionStorage(CsvStorage):
         }
 
 
-class ScoreStorage(CsvStorage):
+class ScoreStorage(GoogleSheetsStorage):
     """Store one immutable score row per match/model/prompt combination."""
 
     COLUMNS = [
@@ -670,9 +484,8 @@ class ScoreStorage(CsvStorage):
         "status", "scored_at",
     ]
 
-    def __init__(self, path: str | Path | None = None) -> None:
-        score_path = Path(path) if path is not None else Path(__file__).with_name("scores.csv")
-        super().__init__(score_path)
+    def __init__(self) -> None:
+        super().__init__("scores")
 
     def save_scores(self, scores: list[dict[str, Any]]) -> pd.DataFrame:
         incoming = pd.DataFrame([self._normalize(row) for row in scores], columns=self.COLUMNS)
@@ -680,13 +493,13 @@ class ScoreStorage(CsvStorage):
             return self.load_scores()
 
         keys = ["match_id", "model", "prompt_version"]
-        with self._lock():
-            existing = self._read_csv(self.COLUMNS)
+        with self._lock:
+            existing = self._read_frame(self.COLUMNS)
             new_scores = self._new_scores(existing, incoming, keys)
             if new_scores.empty:
                 return existing
 
-            existing = self._read_csv(
+            existing = self._read_frame(
                 self.COLUMNS,
                 force_remote_refresh=True,
             )
@@ -697,7 +510,7 @@ class ScoreStorage(CsvStorage):
             combined = pd.concat(
                 [existing, new_scores], ignore_index=True
             ).reindex(columns=self.COLUMNS)
-            self._atomic_write(combined)
+            self._write_frame(combined)
             return combined
 
     @staticmethod
@@ -714,11 +527,11 @@ class ScoreStorage(CsvStorage):
         return incoming.loc[~incoming_keys.isin(existing_keys)].copy()
 
     def load_scores(self) -> pd.DataFrame:
-        with self._lock():
+        with self._lock:
             return self._load_frame_unlocked()
 
     def _load_frame_unlocked(self) -> pd.DataFrame:
-        return self._read_csv(self.COLUMNS)
+        return self._read_frame(self.COLUMNS)
 
     @staticmethod
     def _normalize(row: dict[str, Any]) -> dict[str, Any]:

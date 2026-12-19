@@ -16,6 +16,7 @@ import nemotron_prediction
 import openrouter_prediction
 import prediction
 from main import MainApplication
+from sheets_test_helpers import attach_fake_google_sheets
 from storage import FixtureStorage, PredictionStorage
 
 
@@ -30,6 +31,9 @@ class FakeModel:
 
 
 class PredictionOrchestrationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        attach_fake_google_sheets(self)
+
     @staticmethod
     def _overloaded_error() -> errors.ServerError:
         response = Response()
@@ -96,7 +100,7 @@ class PredictionOrchestrationTests(unittest.TestCase):
                 ]
 
         with tempfile.TemporaryDirectory() as directory:
-            fixture_storage = FixtureStorage(Path(directory) / "data.csv")
+            fixture_storage = FixtureStorage()
             fixture_storage.save_matchday(
                 [
                     {
@@ -125,10 +129,10 @@ class PredictionOrchestrationTests(unittest.TestCase):
             self.assertEqual(client.requested_dates, [unscored_date])
             self.assertEqual(count, 1)
             self.assertEqual(len(matches), 1)
-            self.assertEqual(refreshed.loc["unscored", "home_score"], 2)
-            self.assertEqual(refreshed.loc["unscored", "away_score"], 1)
+            self.assertEqual(refreshed.loc["unscored", "home_score"], "2")
+            self.assertEqual(refreshed.loc["unscored", "away_score"], "1")
 
-    def test_local_dashboard_and_predictions_work_without_environment_credentials(
+    def test_dashboard_and_predictions_use_sheets_without_model_credentials(
         self,
     ) -> None:
         with (
@@ -136,7 +140,7 @@ class PredictionOrchestrationTests(unittest.TestCase):
             patch.dict(os.environ, {}, clear=True),
             patch.object(dotenv, "load_dotenv"),
         ):
-            fixture_storage = FixtureStorage(Path(directory) / "data.csv")
+            fixture_storage = FixtureStorage()
             fixture_storage.save_matchday(
                 [
                     {
@@ -173,7 +177,7 @@ class PredictionOrchestrationTests(unittest.TestCase):
         models = [FakeModel("first", "first-id"), FakeModel("second", "second-id")]
 
         with tempfile.TemporaryDirectory() as directory:
-            storage = PredictionStorage(Path(directory) / "predictions.csv")
+            storage = PredictionStorage()
             storage.save_prediction(
                 {
                     "match_id": "already-first",
@@ -214,7 +218,7 @@ class PredictionOrchestrationTests(unittest.TestCase):
         model.prompt_version = "2"
 
         with tempfile.TemporaryDirectory() as directory:
-            storage = PredictionStorage(Path(directory) / "predictions.csv")
+            storage = PredictionStorage()
             storage.save_prediction(
                 {
                     "match_id": "match-1",
@@ -247,7 +251,7 @@ class PredictionOrchestrationTests(unittest.TestCase):
         model = UpdatedModel("first", "first-id")
 
         with tempfile.TemporaryDirectory() as directory:
-            storage = PredictionStorage(Path(directory) / "predictions.csv")
+            storage = PredictionStorage()
             storage.save_prediction(
                 {
                     "match_id": "match-1",
@@ -324,7 +328,7 @@ class PredictionOrchestrationTests(unittest.TestCase):
         model = RecordingModel()
 
         with tempfile.TemporaryDirectory() as directory:
-            storage = PredictionStorage(Path(directory) / "predictions.csv")
+            storage = PredictionStorage()
             storage.save_prediction(
                 {
                     "match_id": "previous",
@@ -613,7 +617,7 @@ class PredictionOrchestrationTests(unittest.TestCase):
         )
 
         with tempfile.TemporaryDirectory() as directory:
-            storage = PredictionStorage(Path(directory) / "predictions.csv")
+            storage = PredictionStorage()
             with patch.object(
                 prediction,
                 "get_prediction_models",
@@ -669,8 +673,8 @@ class PredictionOrchestrationTests(unittest.TestCase):
         ]
 
         with tempfile.TemporaryDirectory() as directory:
-            fixture_storage = FixtureStorage(Path(directory) / "fixtures.csv")
-            prediction_storage = PredictionStorage(Path(directory) / "predictions.csv")
+            fixture_storage = FixtureStorage()
+            prediction_storage = PredictionStorage()
             models = [FakeModel("gemma", "gemma-4")]
             with patch.object(prediction, "get_prediction_models", return_value=models):
                 result = prediction.run_daily_predictions(
@@ -690,8 +694,8 @@ class PredictionOrchestrationTests(unittest.TestCase):
         fake_client.get_matches.side_effect = ConnectionError("network unavailable")
 
         with tempfile.TemporaryDirectory() as directory:
-            fixture_storage = FixtureStorage(Path(directory) / "fixtures.csv")
-            prediction_storage = PredictionStorage(Path(directory) / "predictions.csv")
+            fixture_storage = FixtureStorage()
+            prediction_storage = PredictionStorage()
             result = prediction.run_daily_predictions(
                 fixture_storage,
                 prediction_storage,

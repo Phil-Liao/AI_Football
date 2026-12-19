@@ -1,6 +1,5 @@
-import tempfile
 import unittest
-from pathlib import Path
+from sheets_test_helpers import attach_fake_google_sheets
 
 import pandas as pd
 
@@ -9,6 +8,9 @@ from storage import FixtureStorage, PredictionStorage, ScoreStorage
 
 
 class PredictionScoringTests(unittest.TestCase):
+    def setUp(self) -> None:
+        attach_fake_google_sheets(self)
+
     def test_derives_match_outcomes(self) -> None:
         scorer = PredictionScorer()
         self.assertEqual(scorer.actual_outcome("Home", "Away", 2, 0), "Home win")
@@ -49,9 +51,9 @@ class PredictionScoringTests(unittest.TestCase):
             ]
         )
 
-        with tempfile.TemporaryDirectory() as directory:
-            prediction_storage = PredictionStorage(Path(directory) / "predictions.csv")
-            score_storage = ScoreStorage(Path(directory) / "scores.csv")
+        with self.subTest(storage="google_sheets"):
+            prediction_storage = PredictionStorage()
+            score_storage = ScoreStorage()
             prediction_storage.save_predictions(
                 [
                     {
@@ -90,27 +92,14 @@ class PredictionScoringTests(unittest.TestCase):
             self.assertEqual(int(leaderboard.iloc[0]["correct"]), 1)
             self.assertEqual(int(leaderboard.iloc[0]["points"]), 1)
 
-    def test_storage_loads_zero_byte_and_malformed_csv_as_empty_frames(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+    def test_empty_worksheets_load_as_empty_frames(self) -> None:
+        fixture_storage = FixtureStorage()
+        prediction_storage = PredictionStorage()
+        score_storage = ScoreStorage()
 
-            fixture_storage = FixtureStorage(root / "fixtures.csv")
-            prediction_storage = PredictionStorage(root / "predictions.csv")
-            score_storage = ScoreStorage(root / "scores.csv")
-
-            fixture_storage.path.write_bytes(b"")
-            prediction_storage.path.write_bytes(b"")
-            score_storage.path.write_bytes(b"")
-
-            self.assertTrue(fixture_storage.load_matchday().empty)
-            self.assertTrue(prediction_storage.load_predictions().empty)
-            self.assertTrue(score_storage.load_scores().empty)
-
-            prediction_storage.path.write_bytes(b"\xff\xfe\x00")
-            score_storage.path.write_bytes(b"not,a,valid,score,csv\n")
-
-            self.assertTrue(prediction_storage.load_predictions().empty)
-            self.assertTrue(score_storage.load_scores().empty)
+        self.assertTrue(fixture_storage.load_matchday().empty)
+        self.assertTrue(prediction_storage.load_predictions().empty)
+        self.assertTrue(score_storage.load_scores().empty)
 
 
 if __name__ == "__main__":

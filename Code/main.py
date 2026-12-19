@@ -30,9 +30,9 @@ class MainApplication:
         football_client: FootballDataClient | None = None,
     ) -> None:
         self.base_dir = (base_dir or BASE_DIR).resolve()
-        self.fixture_storage = FixtureStorage(self.base_dir / "data.csv")
-        self.prediction_storage = PredictionStorage(self.base_dir / "predictions.csv")
-        self.score_storage = ScoreStorage(self.base_dir / "scores.csv")
+        self.fixture_storage = FixtureStorage()
+        self.prediction_storage = PredictionStorage()
+        self.score_storage = ScoreStorage()
         self.football_client = football_client or FootballDataClient()
         self.scorer = PredictionScorer(
             self.prediction_storage,
@@ -91,6 +91,12 @@ class MainApplication:
         predictions = self.prediction_storage.load_predictions()
         scores = self.score_storage.load_scores()
         models = get_prediction_models()
+        active_model_ids = {model.model_id for model in models}
+
+        if not scores.empty:
+            scores = scores.loc[
+                scores["model"].fillna("").astype(str).isin(active_model_ids)
+            ].copy()
 
         valid_predictions = predictions
         if not predictions.empty:
@@ -146,12 +152,22 @@ class MainApplication:
                 }
             )
 
+        leaderboard = self.scorer.leaderboard()
+        if not leaderboard.empty:
+            leaderboard = leaderboard.loc[
+                leaderboard["model"]
+                .fillna("")
+                .astype(str)
+                .isin(active_model_ids)
+            ].copy()
+
         return {
             "fixtures": fixtures,
             "predictions": predictions,
             "scores": scores,
-            "leaderboard": self.scorer.leaderboard(),
+            "leaderboard": leaderboard,
             "active_model_names": active_model_names,
+            "active_model_ids": active_model_ids,
             "model_summaries": model_summaries,
         }
 

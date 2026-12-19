@@ -159,6 +159,12 @@ if page == "Leaderboard":
         st.info("Points history will appear here after completed matches are scored.")
     else:
         chart_scores = scores.copy()
+        active_model_ids = set(
+            dashboard.get("active_model_ids", active_model_names.keys())
+        )
+        chart_scores = chart_scores.loc[
+            chart_scores["model"].fillna("").astype(str).isin(active_model_ids)
+        ].copy()
         chart_scores["match_date"] = (
             pd.to_datetime(chart_scores["match_date"], errors="coerce", utc=True)
             .dt.tz_localize(None)
@@ -262,7 +268,12 @@ if page == "Leaderboard":
         st.info("Leaderboard scores will appear here after completed matches are scored.")
     else:
         display_rows = []
+        active_model_ids = set(
+            dashboard.get("active_model_ids", active_model_names.keys())
+        )
         for row in leaderboard.to_dict("records"):
+            if str(row["model"]) not in active_model_ids:
+                continue
             model_name = active_model_names.get(str(row["model"]), str(row["model"]))
             display_rows.append(
                 {
