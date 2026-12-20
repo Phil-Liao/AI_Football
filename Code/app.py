@@ -44,7 +44,7 @@ with navigation[1]:
     st.button(
         "Matchday",
         type="primary" if page == "Matchday" else "secondary",
-        use_container_width=True,
+        width="stretch",
         key="nav_matchday",
         on_click=_set_active_page,
         args=("Matchday",),
@@ -53,7 +53,7 @@ with navigation[2]:
     st.button(
         "Leaderboard",
         type="primary" if page == "Leaderboard" else "secondary",
-        use_container_width=True,
+        width="stretch",
         key="nav_leaderboard",
         on_click=_set_active_page,
         args=("Leaderboard",),
@@ -75,7 +75,7 @@ with toolbar[1]:
 with toolbar[3]:
     st.write("")
     refresh_clicked = st.button(
-        "↻  Refresh fixtures", type="primary", use_container_width=True
+        "↻  Refresh fixtures", type="primary", width="stretch"
     )
 
 if refresh_clicked:
@@ -147,7 +147,7 @@ if model_summaries:
         }
         for model in model_summaries
     ]
-    st.dataframe(model_rows, use_container_width=True, hide_index=True)
+    st.dataframe(model_rows, width="stretch", hide_index=True)
 else:
     st.info("No prediction providers registered.")
 
@@ -261,7 +261,7 @@ if page == "Leaderboard":
                 )
                 .configure_view(stroke="#e5ebe5")
             )
-            st.altair_chart(points_chart, use_container_width=True)
+            st.altair_chart(points_chart, width="stretch")
 
     leaderboard = dashboard["leaderboard"]
     if leaderboard.empty:
@@ -343,7 +343,7 @@ else:
         st.markdown('<div class="section-head"><p class="section-title">Matchday fixtures</p></div>', unsafe_allow_html=True)
     with action:
         st.write("")
-        predict_clicked = st.button("✦  Update predictions", use_container_width=True, key="predict_upcoming")
+        predict_clicked = st.button("✦  Update predictions", width="stretch", key="predict_upcoming")
 
     if predict_clicked:
         if all_fixtures.empty:
