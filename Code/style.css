@@ -28,8 +28,10 @@ html, body, [class*="css"] { font-family: 'DM Sans', sans-serif; }
 .prediction-item { line-height:1.45; }
 .prediction-model { color:#718078; font-weight:600; }
 .status { min-width:76px; text-align:center; color:#718078; font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.1em; }
-.stButton > button { border-radius:6px; font-weight:700; }
-.stButton > button[kind="primary"] { background:#176b4c; border-color:#176b4c; }
+.stButton > button { border-radius:6px; font-weight:700; background:#fff; border-color:#e5ebe5; color:#53665b; transition:background-color .15s ease, border-color .15s ease, color .15s ease; }
+.stButton > button:hover { background:#edf4ed; border-color:#d6e2d7; color:#244b36; }
+.stButton > button[kind="primary"] { background:#edf4ed; border-color:#dce8dd; color:#24553c; }
+.stButton > button[kind="primary"]:hover { background:#176b4c; border-color:#176b4c; color:#fff; }
 .dashboard-footer { margin-top:2rem; color:#8a958d; font-size:.72rem; }
 .policy-page { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:.75rem; }
 .policy-section { background:#fff; border:1px solid #e5ebe5; border-radius:8px; padding:1.1rem 1.25rem; }
