@@ -343,7 +343,9 @@ else:
         st.markdown('<div class="section-head"><p class="section-title">Matchday fixtures</p></div>', unsafe_allow_html=True)
     with action:
         st.write("")
-        predict_clicked = st.button("✦  Update predictions", width="stretch", key="predict_upcoming")
+        predict_clicked = st.button(
+            "✦  Update predictions", width="stretch", key="predict_upcoming"
+        )
 
     if predict_clicked:
         if all_fixtures.empty:
