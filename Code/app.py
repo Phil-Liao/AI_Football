@@ -110,6 +110,37 @@ if selected_season is not None:
     selected_start_year = int(selected_season.split("/", maxsplit=1)[0])
     all_fixtures = all_fixtures.loc[season_start_years == selected_start_year]
 
+if page == "Policy":
+    st.markdown('<div class="section-head"><p class="section-title">Website policy</p></div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="policy-page">'
+        '<section class="policy-section">'
+        '<h3>Purpose and responsible use</h3>'
+        '<p>Touchline AI provides football fixture information and automated match predictions for informational and entertainment purposes only. Predictions are not guarantees and should not be used as the basis for gambling or financial decisions.</p>'
+        '</section>'
+        '<section class="policy-section">'
+        '<h3>Data and external sources</h3>'
+        '<p>Fixture, status, and score data may come from external football data services. Information can be delayed or change after publication. The application refreshes stored fixture data when a refresh is requested or scheduled.</p>'
+        '</section>'
+        '<section class="policy-section">'
+        '<h3>Prediction models</h3>'
+        '<p>Each model generates a prediction from the information available to it. Model availability, prompt changes, provider outages, and incomplete context can affect output quality. Predictions marked as unavailable are not recommendations.</p>'
+        '</section>'
+        '<section class="policy-section">'
+        '<h3>Privacy</h3>'
+        '<p>The dashboard stores football fixtures, model predictions, and scoring history needed to operate the service. It does not ask users to provide personal account information. Service credentials and API keys should remain private environment configuration.</p>'
+        '</section>'
+        '<section class="policy-section">'
+        '<h3>Fair use and accountability</h3>'
+        '<p>Do not misuse providers, attempt to bypass access controls, or use the application in a way that harms its availability. Results are historical and intended to support transparent comparison across registered models.</p>'
+        '</section>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown('<div class="dashboard-footer">Sample dashboard · Premier League · Prediction models</div>', unsafe_allow_html=True)
+    st.button("Back to Matchday", key="policy_back_matchday", on_click=_set_active_page, args=("Matchday",), width="stretch")
+    st.stop()
+
 stored_predictions = dashboard["predictions"]
 active_model_names = dashboard["active_model_names"]
 model_summaries = dashboard.get("model_summaries", [])
@@ -424,8 +455,18 @@ else:
             unsafe_allow_html=True,
         )
 
-st.markdown(
-    '<div class="dashboard-footer">'
-    'Sample dashboard · Premier League · Prediction models</div>',
-    unsafe_allow_html=True,
-)
+footer_left, footer_right = st.columns([4, 1])
+with footer_left:
+    st.markdown(
+        '<div class="dashboard-footer">'
+        'Sample dashboard · Premier League · Prediction models</div>',
+        unsafe_allow_html=True,
+    )
+with footer_right:
+    st.button(
+        "Policy",
+        key="footer_policy",
+        on_click=_set_active_page,
+        args=("Policy",),
+        width="stretch",
+    )
