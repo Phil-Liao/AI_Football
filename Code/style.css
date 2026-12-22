@@ -37,6 +37,12 @@ html, body, [class*="css"] { font-family: 'DM Sans', sans-serif; }
 .policy-section { background:#fff; border:1px solid #e5ebe5; border-radius:8px; padding:1.1rem 1.25rem; }
 .policy-section h3 { color:#102b23; font-size:1rem; margin:0 0 .55rem; }
 .policy-section p { color:#718078; font-size:.88rem; line-height:1.65; margin:0; }
+.documentation-page { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:.75rem; }
+.documentation-section { position:relative; background:#fff; border:1px solid #e5ebe5; border-radius:8px; padding:1.25rem 1.25rem 1.15rem 4.25rem; min-height:150px; }
+.documentation-section h3 { color:#102b23; font-size:1rem; margin:.1rem 0 .55rem; }
+.documentation-section p { color:#718078; font-size:.88rem; line-height:1.65; margin:0; }
+.documentation-step { position:absolute; left:1.25rem; top:1.25rem; width:2.25rem; height:2.25rem; display:flex; align-items:center; justify-content:center; border-radius:6px; background:#edf4ed; color:#27734b; font:500 .72rem 'DM Mono', monospace; }
+.documentation-note { margin-top:.75rem; background:#eaf1e8; border-left:3px solid #27734b; border-radius:4px; color:#40564a; padding:.9rem 1.05rem; font-size:.86rem; line-height:1.55; }
 
 @media (max-width: 700px) {
   .match-card { gap:.45rem; padding:.8rem .6rem; flex-wrap:wrap; }
@@ -44,4 +50,7 @@ html, body, [class*="css"] { font-family: 'DM Sans', sans-serif; }
   .teams { min-width:55%; }
   .prediction { min-width:100%; text-align:left; }
   .policy-page { grid-template-columns:1fr; }
+  .documentation-page { grid-template-columns:1fr; }
+  .documentation-section { padding-left:3.85rem; }
+  .documentation-step { left:.85rem; }
 }

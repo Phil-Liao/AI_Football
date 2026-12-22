@@ -37,7 +37,7 @@ def _set_active_page(page: str) -> None:
 
 
 page = st.session_state.get("active_page", "Matchday")
-navigation = st.columns([1.5, 1.1, 1.1, 1.3])
+navigation = st.columns([1.5, 1, 1.1, 1.1, 1.3])
 with navigation[0]:
     st.markdown('<div class="nav-brand">TOUCHLINE <span>AI</span></div>', unsafe_allow_html=True)
 with navigation[1]:
@@ -59,6 +59,15 @@ with navigation[2]:
         args=("Leaderboard",),
     )
 with navigation[3]:
+    st.button(
+        "Documentation",
+        type="primary" if page == "Documentation" else "secondary",
+        width="stretch",
+        key="nav_documentation",
+        on_click=_set_active_page,
+        args=("Documentation",),
+    )
+with navigation[4]:
     st.markdown(
         '<div class="nav-league"><div class="league-pill">PREMIER LEAGUE</div></div>',
         unsafe_allow_html=True,
@@ -66,6 +75,40 @@ with navigation[3]:
 st.markdown('<div class="eyebrow">THE BEAUTIFUL GAME, WITH A SECOND OPINION</div>', unsafe_allow_html=True)
 st.markdown('<div class="hero-title">Every match has<br>another point of view.</div>', unsafe_allow_html=True)
 st.markdown('<div class="hero-copy">Prediction models call the fixtures. The table keeps score.</div>', unsafe_allow_html=True)
+
+if page == "Documentation":
+    st.markdown('<div class="section-head"><p class="section-title">How Touchline AI works</p></div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="documentation-page">'
+        '<section class="documentation-section">'
+        '<div class="documentation-step">01</div>'
+        '<h3>Fixtures are collected</h3>'
+        '<p>Premier League fixtures come from FootballData.io and are stored in the <strong>data</strong> worksheet. Refresh fixtures retrieves matches and updates scores for completed fixtures.</p>'
+        '</section>'
+        '<section class="documentation-section">'
+        '<div class="documentation-step">02</div>'
+        '<h3>Models make predictions</h3>'
+        '<p>Registered AI providers receive the fixture and relevant match context, then return a short outcome: a home win, draw, or away win. Responses are saved in the <strong>predictions</strong> worksheet.</p>'
+        '</section>'
+        '<section class="documentation-section">'
+        '<div class="documentation-step">03</div>'
+        '<h3>Completed matches are scored</h3>'
+        '<p>After a fixture finishes, the app compares each prediction with the actual result. Correct predictions earn points and the resulting history is saved in the <strong>scores</strong> worksheet.</p>'
+        '</section>'
+        '<section class="documentation-section">'
+        '<div class="documentation-step">04</div>'
+        '<h3>Performance is ranked</h3>'
+        '<p>The Leaderboard totals predictions, correct calls, and points for every active model. Matchday displays upcoming and completed fixtures together with the latest model predictions.</p>'
+        '</section>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        '<div class="documentation-note"><strong>Data storage:</strong> The app uses Google Sheets as its runtime data store. The dashboard reads fixture, prediction, and score records, while API credentials enable refreshes and model calls.</div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown('<div class="dashboard-footer">Sample dashboard · Premier League · Prediction models</div>', unsafe_allow_html=True)
+    st.stop()
 
 toolbar = st.columns([1, 1, 2, 2])
 with toolbar[0]:
