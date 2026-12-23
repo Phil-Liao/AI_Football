@@ -402,14 +402,16 @@ else:
 
     stored_predictions = dashboard["predictions"]
     active_model_names = dashboard["active_model_names"]
+    active_model_ids = set(dashboard.get("active_model_ids", active_model_names))
+    active_model_display_names = set(active_model_names.values())
     disk_predictions: dict[str, dict[str, str]] = {}
     for row in stored_predictions.to_dict("records"):
         match_id = str(row.get("match_id", ""))
         model_id = str(row.get("model", ""))
         prediction = str(row.get("prediction", "")).strip()
-        if match_id and model_id:
+        if match_id and model_id in active_model_ids:
             if prediction and not prediction.lower().startswith("prediction unavailable"):
-                model_name = active_model_names.get(model_id, model_id)
+                model_name = active_model_names[model_id]
                 disk_predictions.setdefault(model_name, {})[match_id] = prediction
 
     heading, action = st.columns([3, 1])
@@ -452,7 +454,7 @@ else:
     }
     if isinstance(session_predictions, dict):
         for model_name, model_predictions in session_predictions.items():
-            if isinstance(model_predictions, dict):
+            if model_name in active_model_display_names and isinstance(model_predictions, dict):
                 for match_id, value in model_predictions.items():
                     if not isinstance(value, str):
                         continue

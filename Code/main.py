@@ -93,6 +93,11 @@ class MainApplication:
         models = get_prediction_models()
         active_model_ids = {model.model_id for model in models}
 
+        if not predictions.empty:
+            predictions = predictions.loc[
+                predictions["model"].fillna("").astype(str).isin(active_model_ids)
+            ].copy()
+
         if not scores.empty:
             scores = scores.loc[
                 scores["model"].fillna("").astype(str).isin(active_model_ids)
