@@ -165,6 +165,34 @@ class PredictionOrchestrationTests(unittest.TestCase):
             )
         )
 
+    def test_dashboard_excludes_predictions_from_unregistered_models(self) -> None:
+        active_model = FakeModel("Current", "current-id")
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch("main.get_prediction_models", return_value=[active_model]),
+        ):
+            storage = PredictionStorage()
+            storage.save_prediction(
+                {
+                    "match_id": "match-1",
+                    "model": "current-id",
+                    "prediction": "Home win",
+                    "prompt_version": "1",
+                }
+            )
+            storage.save_prediction(
+                {
+                    "match_id": "match-1",
+                    "model": "deprecated-id",
+                    "prediction": "Away win",
+                    "prompt_version": "1",
+                }
+            )
+
+            dashboard = MainApplication(Path(directory)).load_dashboard()
+
+        self.assertEqual(set(dashboard["predictions"]["model"]), {"current-id"})
+
     def test_predicts_only_fixtures_missing_for_each_registered_model(self) -> None:
         fixtures = pd.DataFrame(
             [
